@@ -65,9 +65,10 @@ internal sealed class EnumSchemaTransformer : IOpenApiSchemaTransformer
 
     private static void DescribeValues(OpenApiSchema schema, JsonTypeInfo typeInfo, Type enumType)
     {
-        var (byValue, hasDescriptions) = MapMembersByValue(enumType);
+        var (membersByValue, hasDescriptions) = MapMembersByValue(enumType);
         var appendNull = schema.Type?.HasFlag(JsonSchemaType.Null) == true;
-        var values = schema.Enum ?? SerializeSortedValues(byValue.Keys, typeInfo, appendNull);
+        var values = schema.Enum
+            ?? SerializeSortedValues(membersByValue.Keys, typeInfo, appendNull);
 
         if (values is null)
         {
@@ -75,30 +76,30 @@ internal sealed class EnumSchemaTransformer : IOpenApiSchemaTransformer
         }
 
         schema.Enum = values;
-        var members = values.Select(value => MemberOf(value, typeInfo, byValue)).ToList();
+        var members = values.Select(value => MemberOf(value, typeInfo, membersByValue)).ToList();
         WriteLists(schema, members, hasDescriptions);
     }
 
     // The description list depends on the attribute on any member, also on a later one that
     // shares its value with an earlier member and so never shows its own description.
-    private static (Dictionary<object, Member> Members, bool HasDescriptions) MapMembersByValue(
-        Type type)
+    private static (Dictionary<object, Member> MembersByValue, bool HasDescriptions)
+        MapMembersByValue(Type enumType)
     {
-        var members = new Dictionary<object, Member>();
+        var membersByValue = new Dictionary<object, Member>();
         var hasDescriptions = false;
 
         // GetFields returns fields in metadata order since .NET 7, and the C# compiler emits enum
         // members in declaration order, so TryAdd keeps the first declared member of each value.
-        foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.Static))
+        foreach (var field in enumType.GetFields(BindingFlags.Public | BindingFlags.Static))
         {
             var description = DescriptionOf(field);
-            var value = Enum.ToObject(type, field.GetRawConstantValue()!);
+            var value = Enum.ToObject(enumType, field.GetRawConstantValue()!);
 
             hasDescriptions |= description is not null;
-            members.TryAdd(value, (field.Name, description ?? ""));
+            membersByValue.TryAdd(value, (field.Name, description ?? ""));
         }
 
-        return (members, hasDescriptions);
+        return (membersByValue, hasDescriptions);
     }
 
     // The exact DescriptionAttribute wins, else a single derived one; several derived ones give
