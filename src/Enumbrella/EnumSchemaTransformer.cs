@@ -25,6 +25,7 @@ internal sealed class EnumSchemaTransformer : IOpenApiSchemaTransformer
     private const string VarNamesExtension = "x-enum-varnames";
     private const string EnumNamesExtension = "x-enumNames";
     private const string DescriptionsExtension = "x-enum-descriptions";
+    private static readonly Member NoMember = ("", "");
 
     public Task TransformAsync(
         OpenApiSchema schema,
@@ -142,18 +143,18 @@ internal sealed class EnumSchemaTransformer : IOpenApiSchemaTransformer
     {
         if (entry is null)
         {
-            return ("", "");
+            return NoMember;
         }
 
         try
         {
             var value = JsonSerializer.Deserialize(entry, typeInfo);
 
-            return value is null ? ("", "") : membersByValue.GetValueOrDefault(value, ("", ""));
+            return value is null ? NoMember : membersByValue.GetValueOrDefault(value, NoMember);
         }
         catch (Exception e) when (e is JsonException or NotSupportedException)
         {
-            return ("", "");
+            return NoMember;
         }
     }
 
