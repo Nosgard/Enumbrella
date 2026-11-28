@@ -74,25 +74,42 @@ internal sealed class EnumSchemaTransformer : IOpenApiSchemaTransformer
 
     private static void DescribeValues(OpenApiSchema schema, JsonTypeInfo typeInfo, Type enumType)
     {
-        var listed = HasValues(schema) ? schema.Enum : null;
-
-        if (listed is null && HasCustomConverter(typeInfo))
-        {
-            return;
-        }
-
         var (membersByValue, hasDescriptions) = MapMembersByValue(enumType);
-        var appendNull = schema.Type?.HasFlag(JsonSchemaType.Null) == true;
-        var values = listed ?? SerializeSortedValues(membersByValue.Keys, typeInfo, appendNull);
+        var values = ValuesOf(schema, typeInfo, membersByValue.Keys);
 
         if (values is null)
         {
             return;
         }
 
-        schema.Enum = values;
         var members = values.Select(value => MemberOf(value, typeInfo, membersByValue)).ToList();
+
+        if (members.All(member => member == NoMember))
+        {
+            return;
+        }
+
+        schema.Enum = values;
         WriteLists(schema, members, hasDescriptions);
+    }
+
+    // The value list on the schema, else the values to fill in; null keeps the schema.
+    private static IList<JsonNode>? ValuesOf(
+        OpenApiSchema schema, JsonTypeInfo typeInfo, IEnumerable<object> memberValues)
+    {
+        if (HasValues(schema))
+        {
+            return schema.Enum;
+        }
+
+        if (HasCustomConverter(typeInfo))
+        {
+            return null;
+        }
+
+        var appendNull = schema.Type?.HasFlag(JsonSchemaType.Null) == true;
+
+        return SerializeSortedValues(memberValues, typeInfo, appendNull);
     }
 
     // The exporter has no schema for a custom converter and returns true; it runs no converter.

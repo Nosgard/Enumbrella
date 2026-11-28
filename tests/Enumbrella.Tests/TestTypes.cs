@@ -95,6 +95,15 @@ internal sealed record NumberFirstResponse(
 
 internal sealed record ValueResponse<TValue>(TValue Value);
 
+internal enum NoMembers;
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+internal enum NoTexts;
+
+internal sealed record NoMembersResponse(NoMembers Value, NoMembers? Optional);
+
+internal sealed record NoTextsResponse(NoTexts Value, NoTexts? Optional);
+
 [JsonConverter(typeof(JsonNumberEnumConverter<Numbered>))]
 internal enum Numbered
 {

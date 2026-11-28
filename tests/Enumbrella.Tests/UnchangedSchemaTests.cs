@@ -72,4 +72,115 @@ public class UnchangedSchemaTests
         // Then: both documents match character for character
         Assert.Equal(unregistered.ToJsonString(), registered.ToJsonString());
     }
+
+    [Fact]
+    public async Task AddEnumDescriptions_EnumWithoutMembers_MatchesUnregistered()
+    {
+        // Given: an integer enum without members as a property, with and without the registration
+        await using var registeredHost = await TestApi.Start<NoMembersResponse>(TestApi.Register);
+        await using var unregisteredHost = await TestApi.Start<NoMembersResponse>(_ => { });
+
+        // When: both documents are generated
+        var registered = await TestApi.Fetch(registeredHost);
+        var unregistered = await TestApi.Fetch(unregisteredHost);
+
+        // Then: both documents match character for character
+        Assert.Equal(unregistered.ToJsonString(), registered.ToJsonString());
+    }
+
+    [Fact]
+    public async Task AddEnumDescriptions_InlineIntegerEnumWithoutMembers_MatchesUnregistered()
+    {
+        // Given: an integer enum without members, also nullable, as properties that stay inline,
+        // in one host with the registration and one without
+        await using var registeredHost =
+            await TestApi.StartInlineEnums<NoMembersResponse>(TestApi.Register);
+        await using var unregisteredHost =
+            await TestApi.StartInlineEnums<NoMembersResponse>(_ => { });
+
+        // When: both documents are generated
+        var registered = await TestApi.Fetch(registeredHost);
+        var unregistered = await TestApi.Fetch(unregisteredHost);
+
+        // Then: both documents match character for character
+        Assert.Equal(unregistered.ToJsonString(), registered.ToJsonString());
+    }
+
+    [Fact]
+    public async Task AddEnumDescriptions_InlineStringEnumWithoutMembers_MatchesUnregistered()
+    {
+        // Given: a string enum without members, also nullable, as properties that stay inline, in
+        // one host with the registration and one without
+        await using var registeredHost =
+            await TestApi.StartInlineEnums<NoTextsResponse>(TestApi.Register);
+        await using var unregisteredHost =
+            await TestApi.StartInlineEnums<NoTextsResponse>(_ => { });
+
+        // When: both documents are generated
+        var registered = await TestApi.Fetch(registeredHost);
+        var unregistered = await TestApi.Fetch(unregisteredHost);
+
+        // Then: both documents match character for character
+        Assert.Equal(unregistered.ToJsonString(), registered.ToJsonString());
+    }
+
+    [Theory]
+    [InlineData("[7,8]")]
+    [InlineData("[\"Pending\",\"Approved\",\"Rejected\"]")]
+    public async Task AddEnumDescriptions_ForeignListWithoutMember_MatchesUnregistered(
+        string entries)
+    {
+        // Given: a schema transformer that writes a value list in which no entry reads as a member
+        // of OrderStatus, with and without the registration after it
+        await using var registeredHost =
+            await TestApi.Start<Order>(TestApi.RegisterAfterEntries<OrderStatus>(entries));
+        await using var unregisteredHost =
+            await TestApi.Start<Order>(TestApi.WithEntries<OrderStatus>(entries, _ => { }));
+
+        // When: both documents are generated
+        var registered = await TestApi.Fetch(registeredHost);
+        var unregistered = await TestApi.Fetch(unregisteredHost);
+
+        // Then: both documents match character for character
+        Assert.Equal(unregistered.ToJsonString(), registered.ToJsonString());
+    }
+
+    [Theory]
+    [InlineData("[null]")]
+    [InlineData("[7,8,null]")]
+    public async Task AddEnumDescriptions_InlineNullableListWithoutMember_MatchesUnregistered(
+        string entries)
+    {
+        // Given: OrderStatus? inline, and a schema transformer that writes a value list in which
+        // no entry reads as a member, with and without the registration after it
+        await using var registeredHost = await TestApi.StartInlineEnums<NullableStatusResponse>(
+            TestApi.RegisterAfterEntries<OrderStatus?>(entries));
+        await using var unregisteredHost = await TestApi.StartInlineEnums<NullableStatusResponse>(
+            TestApi.WithEntries<OrderStatus?>(entries, _ => { }));
+
+        // When: both documents are generated
+        var registered = await TestApi.Fetch(registeredHost);
+        var unregistered = await TestApi.Fetch(unregisteredHost);
+
+        // Then: both documents match character for character
+        Assert.Equal(unregistered.ToJsonString(), registered.ToJsonString());
+    }
+
+    [Fact]
+    public async Task AddEnumDescriptions_ForeignEmptyListOnStringEnum_MatchesUnregistered()
+    {
+        // Given: the string enum Shade, and a schema transformer that writes an empty value list
+        // into it, with and without the registration after it
+        await using var registeredHost = await TestApi.Start<ValueResponse<Shade>>(
+            TestApi.RegisterAfterEntries<Shade>("[]"));
+        await using var unregisteredHost = await TestApi.Start<ValueResponse<Shade>>(
+            TestApi.WithEntries<Shade>("[]", _ => { }));
+
+        // When: both documents are generated
+        var registered = await TestApi.Fetch(registeredHost);
+        var unregistered = await TestApi.Fetch(unregisteredHost);
+
+        // Then: both documents match character for character
+        Assert.Equal(unregistered.ToJsonString(), registered.ToJsonString());
+    }
 }
