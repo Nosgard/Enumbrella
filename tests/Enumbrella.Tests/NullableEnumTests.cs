@@ -134,7 +134,7 @@ public class NullableEnumTests
     {
         // Given: a nullable endpoint mapped before a plain one
         await using var host = await TestApi.StartEndpoints(
-            TestApi.MapNullableStatus, TestApi.MapPlainStatus);
+            TestApi.Register, TestApi.MapNullableStatus, TestApi.MapPlainStatus);
 
         // When: the document is generated
         var document = await TestApi.Fetch(host);
@@ -148,7 +148,7 @@ public class NullableEnumTests
     {
         // Given: a plain endpoint mapped before a nullable one
         await using var host = await TestApi.StartEndpoints(
-            TestApi.MapPlainStatus, TestApi.MapNullableStatus);
+            TestApi.Register, TestApi.MapPlainStatus, TestApi.MapNullableStatus);
 
         // When: the document is generated
         var document = await TestApi.Fetch(host);

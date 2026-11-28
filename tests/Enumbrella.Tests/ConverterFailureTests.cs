@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Enumbrella.Sample;
+using Microsoft.OpenApi;
 
 namespace Enumbrella.Tests;
 
@@ -49,9 +50,9 @@ public class ConverterFailureTests
         // Given: a schema transformer that sets the string type on Unsupported, whose converter
         // throws NotSupportedException, in one host with the registration after it and one without
         await using var registeredHost = await TestApi.Start<UnsupportedResponse>(
-            TestApi.WithStringType<Unsupported>(TestApi.Register));
-        await using var unregisteredHost =
-            await TestApi.Start<UnsupportedResponse>(TestApi.WithStringType<Unsupported>(_ => { }));
+            TestApi.WithType<Unsupported>(JsonSchemaType.String, TestApi.Register));
+        await using var unregisteredHost = await TestApi.Start<UnsupportedResponse>(
+            TestApi.WithType<Unsupported>(JsonSchemaType.String, _ => { }));
 
         // When: both documents are generated
         var registered = await TestApi.Fetch(registeredHost);
@@ -71,9 +72,9 @@ public class ConverterFailureTests
         // Given: a schema transformer that sets the string type on Malformed, whose converter
         // throws JsonException, in one host with the registration after it and one without
         await using var registeredHost = await TestApi.Start<MalformedResponse>(
-            TestApi.WithStringType<Malformed>(TestApi.Register));
-        await using var unregisteredHost =
-            await TestApi.Start<MalformedResponse>(TestApi.WithStringType<Malformed>(_ => { }));
+            TestApi.WithType<Malformed>(JsonSchemaType.String, TestApi.Register));
+        await using var unregisteredHost = await TestApi.Start<MalformedResponse>(
+            TestApi.WithType<Malformed>(JsonSchemaType.String, _ => { }));
 
         // When: both documents are generated
         var registered = await TestApi.Fetch(registeredHost);
