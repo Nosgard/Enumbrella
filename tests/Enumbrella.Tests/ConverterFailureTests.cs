@@ -60,6 +60,52 @@ public class ConverterFailureTests
             TestApi.Schema(document, "NumbersOnly"), "[\"text\",1]", "[\"\",\"One\"]", null);
     }
 
+    [Fact]
+    public async Task AddEnumDescriptions_WriteOnlyConverterWithForeignList_MatchesUnregistered()
+    {
+        // Given: OrderStatus with a converter that writes numbers and throws
+        // NotImplementedException on reading, and a schema transformer that writes [0,1,2] before
+        // the registration, in one host with the registration and one without
+        await using var registeredHost = await TestApi.Start<Order>(
+            TestApi.RegisterAfterEntries<OrderStatus>("[0,1,2]"), UseWriteOnlyConverter);
+        await using var unregisteredHost = await TestApi.Start<Order>(
+            TestApi.WithEntries<OrderStatus>("[0,1,2]", _ => { }), UseWriteOnlyConverter);
+
+        // When: both documents are generated
+        var registered = await TestApi.Fetch(registeredHost);
+        var unregistered = await TestApi.Fetch(unregisteredHost);
+
+        // Then: both documents arrive and match character for character
+        Assert.Equal(unregistered.ToJsonString(), registered.ToJsonString());
+    }
+
+    [Fact]
+    public async Task AddEnumDescriptions_ConverterThrowingOnOneEntry_GetsEmptyNameAndDescription()
+    {
+        // Given: OrderStatus with a converter that writes numbers and throws
+        // InvalidOperationException only when it reads 2, and a schema transformer that writes
+        // [0,1,2] before the registration
+        await using var host = await TestApi.Start<Order>(
+            TestApi.RegisterAfterEntries<OrderStatus>("[0,1,2]"),
+            json => json.Converters.Add(new FailingOnTwoConverter()));
+
+        // When: the document is generated
+        var document = await TestApi.Fetch(host);
+
+        // Then: the document arrives, 0 and 1 get the name and description of their member, and 2
+        // gets an empty name and description
+        TestApi.AssertEnum(
+            TestApi.Schema(document, "OrderStatus"),
+            "[0,1,2]",
+            "[\"Pending\",\"Approved\",\"\"]",
+            "[\"Waiting for approval\",\"Approved\",\"\"]");
+    }
+
+    private static void UseWriteOnlyConverter(JsonSerializerOptions json)
+    {
+        json.Converters.Add(new WriteOnlyConverter());
+    }
+
     [JsonConverter(typeof(NumbersOnlyConverter))]
     internal enum NumbersOnly
     {
@@ -81,6 +127,40 @@ public class ConverterFailureTests
 
         public override void Write(
             Utf8JsonWriter writer, NumbersOnly value, JsonSerializerOptions options)
+        {
+            writer.WriteNumberValue((int)value);
+        }
+    }
+
+    // Writes numbers and throws on reading, enough for an enum the application only sends.
+    private sealed class WriteOnlyConverter : JsonConverter<OrderStatus>
+    {
+        public override OrderStatus Read(
+            ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            throw new NotImplementedException();
+        }
+
+        public override void Write(
+            Utf8JsonWriter writer, OrderStatus value, JsonSerializerOptions options)
+        {
+            writer.WriteNumberValue((int)value);
+        }
+    }
+
+    // Reads and writes numbers and fails on 2 with an exception no JSON reader throws.
+    private sealed class FailingOnTwoConverter : JsonConverter<OrderStatus>
+    {
+        public override OrderStatus Read(
+            ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            var value = reader.GetInt32();
+
+            return value == 2 ? throw new InvalidOperationException() : (OrderStatus)value;
+        }
+
+        public override void Write(
+            Utf8JsonWriter writer, OrderStatus value, JsonSerializerOptions options)
         {
             writer.WriteNumberValue((int)value);
         }

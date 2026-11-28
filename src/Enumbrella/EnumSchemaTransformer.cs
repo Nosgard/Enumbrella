@@ -176,6 +176,8 @@ internal sealed class EnumSchemaTransformer : IOpenApiSchemaTransformer
         return appendNull ? [.. nodes, null!] : nodes;
     }
 
+    // Reading runs the converter of the application on an entry it may not know, so whatever it
+    // throws only leaves this entry without a name.
     private static Member MemberOf(
         JsonNode? entry, JsonTypeInfo typeInfo, Dictionary<object, Member> membersByValue)
     {
@@ -184,16 +186,18 @@ internal sealed class EnumSchemaTransformer : IOpenApiSchemaTransformer
             return NoMember;
         }
 
+        object? value;
+
         try
         {
-            var value = JsonSerializer.Deserialize(entry, typeInfo);
-
-            return value is null ? NoMember : membersByValue.GetValueOrDefault(value, NoMember);
+            value = JsonSerializer.Deserialize(entry, typeInfo);
         }
-        catch (Exception e) when (e is JsonException or NotSupportedException)
+        catch (Exception)
         {
             return NoMember;
         }
+
+        return value is null ? NoMember : membersByValue.GetValueOrDefault(value, NoMember);
     }
 
     private static void WriteLists(
