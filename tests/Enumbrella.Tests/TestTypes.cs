@@ -95,6 +95,9 @@ internal sealed record PlainFirstResponse(OrderStatus First, OrderStatus? Second
 internal sealed record StringPropertyResponse(
     [property: JsonConverter(typeof(JsonStringEnumConverter))] OrderStatus Plain);
 
+internal sealed record NumberPropertyResponse(
+    [property: JsonConverter(typeof(JsonNumberEnumConverter<OrderStatus>))] OrderStatus Plain);
+
 internal sealed record NullableStringPropertyResponse(
     [property: JsonConverter(typeof(JsonStringEnumConverter))] OrderStatus? Optional);
 
