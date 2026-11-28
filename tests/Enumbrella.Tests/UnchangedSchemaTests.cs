@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Enumbrella.Sample;
 using Microsoft.OpenApi;
 
@@ -182,5 +184,42 @@ public class UnchangedSchemaTests
 
         // Then: both documents match character for character
         Assert.Equal(unregistered.ToJsonString(), registered.ToJsonString());
+    }
+
+    [Fact]
+    public async Task AddEnumDescriptions_NoTypeInfoWithPropertyConverter_MatchesUnregistered()
+    {
+        // Given: OrderStatus with a string converter on its property, and a resolver that has no
+        // type info for OrderStatus once the options carry one converter more, as the copy for the
+        // property's converter does, in one host with the registration and one without
+        await using var registeredHost =
+            await TestApi.Start<NoTypeInfoResponse>(TestApi.Register, RefuseExtraConverter);
+        await using var unregisteredHost =
+            await TestApi.Start<NoTypeInfoResponse>(_ => { }, RefuseExtraConverter);
+
+        // When: both documents are generated
+        var registered = await TestApi.Fetch(registeredHost);
+        var unregistered = await TestApi.Fetch(unregisteredHost);
+
+        // Then: both documents match character for character
+        Assert.Equal(unregistered.ToJsonString(), registered.ToJsonString());
+    }
+
+    private static void RefuseExtraConverter(JsonSerializerOptions json)
+    {
+        json.TypeInfoResolver = new ConverterCountResolver(json.Converters.Count);
+    }
+
+    // Has no type info for OrderStatus in options that carry more converters than allowed.
+    private sealed class ConverterCountResolver(int allowed) : IJsonTypeInfoResolver
+    {
+        private static readonly DefaultJsonTypeInfoResolver Defaults = new();
+
+        public JsonTypeInfo? GetTypeInfo(Type type, JsonSerializerOptions options)
+        {
+            return type == typeof(OrderStatus) && options.Converters.Count > allowed
+                ? null
+                : Defaults.GetTypeInfo(type, options);
+        }
     }
 }

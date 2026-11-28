@@ -37,7 +37,14 @@ internal sealed class EnumSchemaTransformer : IOpenApiSchemaTransformer
             return Task.CompletedTask;
         }
 
-        DescribeValues(schema, ResolveTypeInfo(context), enumType);
+        var typeInfo = ResolveTypeInfo(context);
+
+        if (typeInfo is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        DescribeValues(schema, typeInfo, enumType);
 
         return Task.CompletedTask;
     }
@@ -56,8 +63,9 @@ internal sealed class EnumSchemaTransformer : IOpenApiSchemaTransformer
     }
 
     // A converter on the property decides how its values read and write. It goes into a copy of
-    // the options, so the application's options stay as they are.
-    private static JsonTypeInfo ResolveTypeInfo(OpenApiSchemaTransformerContext context)
+    // the options, so the application's options stay as they are. Null when that copy has no type
+    // info for the enum; the schema then stays as it is.
+    private static JsonTypeInfo? ResolveTypeInfo(OpenApiSchemaTransformerContext context)
     {
         var converter = context.JsonPropertyInfo?.CustomConverter;
 
@@ -69,7 +77,14 @@ internal sealed class EnumSchemaTransformer : IOpenApiSchemaTransformer
         var options = new JsonSerializerOptions(context.JsonTypeInfo.Options);
         options.Converters.Insert(0, converter);
 
-        return options.GetTypeInfo(context.JsonTypeInfo.Type);
+        try
+        {
+            return options.GetTypeInfo(context.JsonTypeInfo.Type);
+        }
+        catch (NotSupportedException)
+        {
+            return null;
+        }
     }
 
     private static void DescribeValues(OpenApiSchema schema, JsonTypeInfo typeInfo, Type enumType)

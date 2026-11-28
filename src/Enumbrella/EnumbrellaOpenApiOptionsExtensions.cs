@@ -9,10 +9,11 @@ public static class EnumbrellaOpenApiOptionsExtensions
     /// Adds the value list, the member names (<c>x-enum-varnames</c>, <c>x-enumNames</c>) and,
     /// when a member carries <see cref="System.ComponentModel.DescriptionAttribute"/>, the member
     /// descriptions to the enum schemas of the document these options belong to. A schema stays
-    /// unchanged when its enum has <see cref="FlagsAttribute"/> and when no entry of its value
-    /// list names a member. Without a value list, or with an empty one, it also stays unchanged
-    /// when its type lacks <c>integer</c>, when the enum has a custom converter and when a value
-    /// would not be written as a JSON number.
+    /// unchanged when its enum has <see cref="FlagsAttribute"/>, when no entry of its value list
+    /// names a member and when the JSON options have no type info for the enum once they carry
+    /// the converter of its property. Without a value list, or with an empty one, it also stays
+    /// unchanged when its type lacks <c>integer</c>, when the enum has a custom converter and
+    /// when a value would not be written as a JSON number.
     /// </summary>
     /// <param name="options">The options passed by <c>AddOpenApi</c>.</param>
     /// <returns>The same <paramref name="options"/> for further calls.</returns>

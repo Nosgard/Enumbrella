@@ -106,6 +106,9 @@ internal sealed record NumberFirstResponse(
     OrderStatus First,
     [property: JsonConverter(typeof(JsonStringEnumConverter))] OrderStatus Second);
 
+internal sealed record NoTypeInfoResponse(
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] OrderStatus Plain);
+
 internal sealed record ValueResponse<TValue>(TValue Value);
 
 internal enum NoMembers;
