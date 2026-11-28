@@ -152,6 +152,11 @@ internal sealed class EnumSchemaTransformer : IOpenApiSchemaTransformer
                 .Select(value => JsonSerializer.SerializeToNode(value, typeInfo)!)
                 .ToList();
 
+            if (nodes.Any(node => node.GetValueKind() != JsonValueKind.Number))
+            {
+                return null;
+            }
+
             return appendNull ? [.. nodes, null!] : nodes;
         }
         catch (Exception e) when (e is JsonException or NotSupportedException)

@@ -50,4 +50,26 @@ public class UnchangedSchemaTests
         // Then: both documents match character for character
         Assert.Equal(unregistered.ToJsonString(), registered.ToJsonString());
     }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[]")]
+    public async Task AddEnumDescriptions_StringEnumWithForeignIntegerType_MatchesUnregistered(
+        string entries)
+    {
+        // Given: OrderStatus as strings through the converter in the options, and a schema
+        // transformer that sets type integer and the value list before the registration
+        await using var registeredHost = await TestApi.Start<Order>(
+            TestApi.WithForeignInteger<OrderStatus>(entries, TestApi.Register),
+            TestApi.StringEnums);
+        await using var unregisteredHost = await TestApi.Start<Order>(
+            TestApi.WithForeignInteger<OrderStatus>(entries, _ => { }), TestApi.StringEnums);
+
+        // When: both documents are generated
+        var registered = await TestApi.Fetch(registeredHost);
+        var unregistered = await TestApi.Fetch(unregisteredHost);
+
+        // Then: both documents match character for character
+        Assert.Equal(unregistered.ToJsonString(), registered.ToJsonString());
+    }
 }
