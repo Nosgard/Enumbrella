@@ -45,6 +45,13 @@ internal static class TestApi
         return options => configure(options.AddSchemaTransformer(WriteType<TEnum>(type)));
     }
 
+    // Sets type integer and writes entries into the enum of TEnum, as another transformer might.
+    public static Action<OpenApiOptions> WithForeignInteger<TEnum>(
+        string entries, Action<OpenApiOptions> configure)
+    {
+        return WithType<TEnum>(JsonSchemaType.Integer, WithEntries<TEnum>(entries, configure));
+    }
+
     // Gives no enum type a component, so each enum schema stays where it is used.
     public static Action<OpenApiOptions> WithInlineEnums(Action<OpenApiOptions> configure)
     {
@@ -139,9 +146,11 @@ internal static class TestApi
     }
 
     public static Task<WebApplication> StartRoute<TValue>(
-        string template, Action<OpenApiOptions> configure)
+        string template,
+        Action<OpenApiOptions> configure,
+        Action<JsonSerializerOptions>? configureJson = null)
     {
-        return Start(configureJson: null, MapRoute<TValue>(template), ("v1", configure));
+        return Start(configureJson, MapRoute<TValue>(template), ("v1", configure));
     }
 
     public static Task<WebApplication> StartEndpoints(

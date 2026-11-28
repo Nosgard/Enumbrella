@@ -160,6 +160,196 @@ public class CustomConverterTests
         Assert.Equal(0, CountingConverter<ByOptions>.Calls);
     }
 
+    [Theory]
+    [InlineData("/status/{status:int}", "null")]
+    [InlineData("/status/{status:int}", "[]")]
+    [InlineData("/status/{status:long}", "null")]
+    [InlineData("/status/{status:long}", "[]")]
+    public async Task AddEnumDescriptions_ByTypeBehindIntegerRoute_MatchesUnregistered(
+        string template, string entries)
+    {
+        // Given: ByType with a custom converter on the type as a path parameter typed integer by
+        // the route, a value list from a schema transformer, with and without the registration
+        CountingConverter<ByType>.Reset();
+
+        await using var registeredHost = await TestApi.StartRoute<ByType>(
+            template, TestApi.WithEntries<ByType>(entries, TestApi.Register));
+        await using var unregisteredHost = await TestApi.StartRoute<ByType>(
+            template, TestApi.WithEntries<ByType>(entries, _ => { }));
+
+        // When: both documents are generated
+        var registered = await TestApi.Fetch(registeredHost);
+        var unregistered = await TestApi.Fetch(unregisteredHost);
+
+        // Then: both documents match and the converter never ran
+        Assert.Equal(unregistered.ToJsonString(), registered.ToJsonString());
+        Assert.Equal(0, CountingConverter<ByType>.Calls);
+    }
+
+    [Theory]
+    [InlineData("/status/{status:int}", "null")]
+    [InlineData("/status/{status:int}", "[]")]
+    [InlineData("/status/{status:long}", "null")]
+    [InlineData("/status/{status:long}", "[]")]
+    public async Task AddEnumDescriptions_ByOptionsBehindIntegerRoute_MatchesUnregistered(
+        string template, string entries)
+    {
+        // Given: ByOptions with a custom converter in the options as a path parameter typed
+        // integer by the route, a value list from a schema transformer
+        CountingConverter<ByOptions>.Reset();
+
+        await using var registeredHost = await TestApi.StartRoute<ByOptions>(
+            template,
+            TestApi.WithEntries<ByOptions>(entries, TestApi.Register),
+            AddOptionsConverter);
+        await using var unregisteredHost = await TestApi.StartRoute<ByOptions>(
+            template,
+            TestApi.WithEntries<ByOptions>(entries, _ => { }),
+            AddOptionsConverter);
+
+        // When: both documents are generated
+        var registered = await TestApi.Fetch(registeredHost);
+        var unregistered = await TestApi.Fetch(unregisteredHost);
+
+        // Then: both documents match and the converter never ran
+        Assert.Equal(unregistered.ToJsonString(), registered.ToJsonString());
+        Assert.Equal(0, CountingConverter<ByOptions>.Calls);
+    }
+
+    [Theory]
+    [InlineData("/status/{status:int}", "null")]
+    [InlineData("/status/{status:int}", "[]")]
+    [InlineData("/status/{status:long}", "null")]
+    [InlineData("/status/{status:long}", "[]")]
+    public async Task AddEnumDescriptions_NullableByTypeBehindIntegerRoute_MatchesUnregistered(
+        string template, string entries)
+    {
+        // Given: ByType? with a custom converter on the type as a path parameter typed integer by
+        // the route, a value list from a schema transformer, with and without the registration
+        CountingConverter<ByType>.Reset();
+
+        await using var registeredHost = await TestApi.StartRoute<ByType?>(
+            template, TestApi.WithEntries<ByType?>(entries, TestApi.Register));
+        await using var unregisteredHost = await TestApi.StartRoute<ByType?>(
+            template, TestApi.WithEntries<ByType?>(entries, _ => { }));
+
+        // When: both documents are generated
+        var registered = await TestApi.Fetch(registeredHost);
+        var unregistered = await TestApi.Fetch(unregisteredHost);
+
+        // Then: both documents match and the converter never ran
+        Assert.Equal(unregistered.ToJsonString(), registered.ToJsonString());
+        Assert.Equal(0, CountingConverter<ByType>.Calls);
+    }
+
+    [Theory]
+    [InlineData("/status/{status:int}", "null")]
+    [InlineData("/status/{status:int}", "[]")]
+    [InlineData("/status/{status:long}", "null")]
+    [InlineData("/status/{status:long}", "[]")]
+    public async Task AddEnumDescriptions_NullableByOptionsBehindIntegerRoute_MatchesUnregistered(
+        string template, string entries)
+    {
+        // Given: ByOptions? with a custom converter in the options as a path parameter typed
+        // integer by the route, a value list from a schema transformer
+        CountingConverter<ByOptions>.Reset();
+
+        await using var registeredHost = await TestApi.StartRoute<ByOptions?>(
+            template,
+            TestApi.WithEntries<ByOptions?>(entries, TestApi.Register),
+            AddOptionsConverter);
+        await using var unregisteredHost = await TestApi.StartRoute<ByOptions?>(
+            template,
+            TestApi.WithEntries<ByOptions?>(entries, _ => { }),
+            AddOptionsConverter);
+
+        // When: both documents are generated
+        var registered = await TestApi.Fetch(registeredHost);
+        var unregistered = await TestApi.Fetch(unregisteredHost);
+
+        // Then: both documents match and the converter never ran
+        Assert.Equal(unregistered.ToJsonString(), registered.ToJsonString());
+        Assert.Equal(0, CountingConverter<ByOptions>.Calls);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[]")]
+    public async Task AddEnumDescriptions_ByTypeAndByOptionsBehindForeignInteger_MatchUnregistered(
+        string entries)
+    {
+        // Given: ByType, ByOptions and ByOptions? with custom converters behind a foreign integer
+        CountingConverter<ByType>.Reset();
+        CountingConverter<ByOptions>.Reset();
+
+        await using var registeredHost = await TestApi.Start<TypeAndOptionsResponse>(
+            TestApi.WithForeignInteger<ByType>(entries, TestApi.WithForeignInteger<ByOptions>(
+                entries, TestApi.WithForeignInteger<ByOptions?>(entries, TestApi.Register))),
+            AddOptionsConverter);
+        await using var unregisteredHost = await TestApi.Start<TypeAndOptionsResponse>(
+            TestApi.WithForeignInteger<ByType>(entries, TestApi.WithForeignInteger<ByOptions>(
+                entries, TestApi.WithForeignInteger<ByOptions?>(entries, _ => { }))),
+            AddOptionsConverter);
+
+        // When: both documents are generated
+        var registered = await TestApi.Fetch(registeredHost);
+        var unregistered = await TestApi.Fetch(unregisteredHost);
+
+        // Then: both documents match and neither converter ran
+        Assert.Equal(unregistered.ToJsonString(), registered.ToJsonString());
+        Assert.Equal((0, 0), (CountingConverter<ByType>.Calls, CountingConverter<ByOptions>.Calls));
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[]")]
+    public async Task AddEnumDescriptions_NullableByTypeBehindForeignInteger_MatchesUnregistered(
+        string entries)
+    {
+        // Given: ByType? with a custom converter on the type, a schema transformer that sets
+        // type integer and the value list on it, with and without the registration
+        CountingConverter<ByType>.Reset();
+
+        await using var registeredHost = await TestApi.Start<NullableConvertedResponse>(
+            TestApi.WithForeignInteger<ByType?>(entries, TestApi.Register));
+        await using var unregisteredHost = await TestApi.Start<NullableConvertedResponse>(
+            TestApi.WithForeignInteger<ByType?>(entries, _ => { }));
+
+        // When: both documents are generated
+        var registered = await TestApi.Fetch(registeredHost);
+        var unregistered = await TestApi.Fetch(unregisteredHost);
+
+        // Then: both documents match and the converter never ran
+        Assert.Equal(unregistered.ToJsonString(), registered.ToJsonString());
+        Assert.Equal(0, CountingConverter<ByType>.Calls);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[]")]
+    public async Task AddEnumDescriptions_PropertyConvertersBehindForeignInteger_MatchUnregistered(
+        string entries)
+    {
+        // Given: OrderStatus and OrderStatus? properties with a custom converter, a schema
+        // transformer that sets type integer and the value list on each
+        CountingConverter<OrderStatus>.Reset();
+
+        await using var registeredHost = await TestApi.Start<PropertyConvertedResponse>(
+            TestApi.WithForeignInteger<OrderStatus>(
+                entries, TestApi.WithForeignInteger<OrderStatus?>(entries, TestApi.Register)));
+        await using var unregisteredHost = await TestApi.Start<PropertyConvertedResponse>(
+            TestApi.WithForeignInteger<OrderStatus>(
+                entries, TestApi.WithForeignInteger<OrderStatus?>(entries, _ => { })));
+
+        // When: both documents are generated
+        var registered = await TestApi.Fetch(registeredHost);
+        var unregistered = await TestApi.Fetch(unregisteredHost);
+
+        // Then: both documents match and the converter never ran
+        Assert.Equal(unregistered.ToJsonString(), registered.ToJsonString());
+        Assert.Equal(0, CountingConverter<OrderStatus>.Calls);
+    }
+
     [Fact]
     public async Task AddEnumDescriptions_NumberEnumConverterOnType_ListsNamesAtEachValue()
     {
@@ -306,14 +496,14 @@ public class CustomConverterTests
             ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
             Calls++;
-            throw new InvalidOperationException();
+            throw new NotImplementedException();
         }
 
         public override void Write(
             Utf8JsonWriter writer, TEnum value, JsonSerializerOptions options)
         {
             Calls++;
-            throw new InvalidOperationException();
+            throw new NotImplementedException();
         }
     }
 

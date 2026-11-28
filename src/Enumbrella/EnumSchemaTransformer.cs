@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Schema;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
@@ -73,11 +74,16 @@ internal sealed class EnumSchemaTransformer : IOpenApiSchemaTransformer
 
     private static void DescribeValues(OpenApiSchema schema, JsonTypeInfo typeInfo, Type enumType)
     {
+        var listed = HasValues(schema) ? schema.Enum : null;
+
+        if (listed is null && HasCustomConverter(typeInfo))
+        {
+            return;
+        }
+
         var (membersByValue, hasDescriptions) = MapMembersByValue(enumType);
         var appendNull = schema.Type?.HasFlag(JsonSchemaType.Null) == true;
-        var values = HasValues(schema)
-            ? schema.Enum
-            : SerializeSortedValues(membersByValue.Keys, typeInfo, appendNull);
+        var values = listed ?? SerializeSortedValues(membersByValue.Keys, typeInfo, appendNull);
 
         if (values is null)
         {
@@ -87,6 +93,14 @@ internal sealed class EnumSchemaTransformer : IOpenApiSchemaTransformer
         schema.Enum = values;
         var members = values.Select(value => MemberOf(value, typeInfo, membersByValue)).ToList();
         WriteLists(schema, members, hasDescriptions);
+    }
+
+    // The exporter has no schema for a custom converter and returns true; it runs no converter.
+    private static bool HasCustomConverter(JsonTypeInfo typeInfo)
+    {
+        var schema = JsonSchemaExporter.GetJsonSchemaAsNode(typeInfo);
+
+        return schema.GetValueKind() == JsonValueKind.True;
     }
 
     // The description list depends on the attribute on any member, also on a later one that
