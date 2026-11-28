@@ -75,8 +75,9 @@ internal sealed class EnumSchemaTransformer : IOpenApiSchemaTransformer
     {
         var (membersByValue, hasDescriptions) = MapMembersByValue(enumType);
         var appendNull = schema.Type?.HasFlag(JsonSchemaType.Null) == true;
-        var values = schema.Enum
-            ?? SerializeSortedValues(membersByValue.Keys, typeInfo, appendNull);
+        var values = HasValues(schema)
+            ? schema.Enum
+            : SerializeSortedValues(membersByValue.Keys, typeInfo, appendNull);
 
         if (values is null)
         {
