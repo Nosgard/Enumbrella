@@ -94,3 +94,17 @@ internal sealed record NumberFirstResponse(
     [property: JsonConverter(typeof(JsonStringEnumConverter))] OrderStatus Second);
 
 internal sealed record ValueResponse<TValue>(TValue Value);
+
+[JsonConverter(typeof(JsonNumberEnumConverter<Numbered>))]
+internal enum Numbered
+{
+    One = 1,
+    Two = 2,
+}
+
+internal sealed record NumberedResponse(Numbered Plain, Numbered? Optional);
+
+internal sealed record GeneratedResponse(OrderStatus Plain, OrderStatus? Optional);
+
+[JsonSerializable(typeof(GeneratedResponse))]
+internal sealed partial class GeneratedContext : JsonSerializerContext;

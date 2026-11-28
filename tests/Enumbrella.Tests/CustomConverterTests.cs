@@ -160,6 +160,101 @@ public class CustomConverterTests
         Assert.Equal(0, CountingConverter<ByOptions>.Calls);
     }
 
+    [Fact]
+    public async Task AddEnumDescriptions_NumberEnumConverterOnType_ListsNamesAtEachValue()
+    {
+        // Given: Numbered with JsonNumberEnumConverter on its type, as a plain and a nullable
+        // property that stay inline
+        await using var host = await TestApi.StartInlineEnums<NumberedResponse>(TestApi.Register);
+
+        // When: the document is generated
+        var document = await TestApi.Fetch(host);
+
+        // Then: both properties list values and both name lists, the nullable one with null
+        TestApi.AssertEnum(
+            TestApi.Property(document, "NumberedResponse", "plain"),
+            "[1,2]",
+            "[\"One\",\"Two\"]",
+            null);
+        TestApi.AssertEnum(
+            TestApi.Property(document, "NumberedResponse", "optional"),
+            "[1,2,null]",
+            "[\"One\",\"Two\",\"\"]",
+            null);
+    }
+
+    [Fact]
+    public async Task AddEnumDescriptions_FactoryWithBuiltInConverter_ListsNamesAtEachValue()
+    {
+        // Given: a converter factory in the options that hands out the built-in number converter
+        // for ByFactory, as a plain and a nullable property that stay inline
+        await using var host = await TestApi.StartInlineEnums<FactoryResponse>(
+            TestApi.Register, json => json.Converters.Add(new NumberFactory()));
+
+        // When: the document is generated
+        var document = await TestApi.Fetch(host);
+
+        // Then: both properties list values and both name lists, the nullable one with null
+        TestApi.AssertEnum(
+            TestApi.Property(document, "FactoryResponse", "plain"),
+            "[1,2]",
+            "[\"One\",\"Two\"]",
+            null);
+        TestApi.AssertEnum(
+            TestApi.Property(document, "FactoryResponse", "optional"),
+            "[1,2,null]",
+            "[\"One\",\"Two\",\"\"]",
+            null);
+    }
+
+    [Fact]
+    public async Task AddEnumDescriptions_SourceGeneratedTypeInfo_ListsNamesAtEachValue()
+    {
+        // Given: JSON metadata from the source generator ahead of the reflection resolver, for a
+        // plain and a nullable OrderStatus property that stay inline
+        await using var host = await TestApi.StartInlineEnums<GeneratedResponse>(
+            TestApi.Register,
+            json => json.TypeInfoResolverChain.Insert(0, GeneratedContext.Default));
+
+        // When: the document is generated
+        var document = await TestApi.Fetch(host);
+
+        // Then: both properties list values, names and descriptions, the nullable one with null
+        TestApi.AssertEnum(
+            TestApi.Property(document, "GeneratedResponse", "plain"),
+            "[0,1,2]",
+            "[\"Pending\",\"Approved\",\"Rejected\"]",
+            "[\"Waiting for approval\",\"Approved\",\"\"]");
+        TestApi.AssertEnum(
+            TestApi.Property(document, "GeneratedResponse", "optional"),
+            "[0,1,2,null]",
+            "[\"Pending\",\"Approved\",\"Rejected\",\"\"]",
+            "[\"Waiting for approval\",\"Approved\",\"\",\"\"]");
+    }
+
+    [Fact]
+    public async Task AddEnumDescriptions_CustomConverterWithForeignList_ReadsNamesWithConverter()
+    {
+        // Given: a custom converter in the options that writes OrderStatus as letters, and a
+        // schema transformer that writes the letters as value list before the registration
+        LetterConverter.Reset();
+
+        await using var host = await TestApi.Start<Order>(
+            TestApi.RegisterAfterEntries<OrderStatus>("[\"P\",\"A\",\"R\"]"),
+            json => json.Converters.Add(new LetterConverter()));
+
+        // When: the document is generated
+        var document = await TestApi.Fetch(host);
+
+        // Then: each letter gets the name and description of its member, read by the converter
+        TestApi.AssertEnum(
+            TestApi.Schema(document, "OrderStatus"),
+            "[\"P\",\"A\",\"R\"]",
+            "[\"Pending\",\"Approved\",\"Rejected\"]",
+            "[\"Waiting for approval\",\"Approved\",\"\"]");
+        Assert.True(LetterConverter.Calls > 0);
+    }
+
     private static void AddOptionsConverter(JsonSerializerOptions options)
     {
         options.Converters.Add(new CountingConverter<ByOptions>());
@@ -188,6 +283,14 @@ public class CustomConverterTests
     internal sealed record TypeAndOptionsResponse(
         ByType ByType, ByOptions ByOptions, ByOptions? Optional);
 
+    internal enum ByFactory
+    {
+        One = 1,
+        Two = 2,
+    }
+
+    internal sealed record FactoryResponse(ByFactory Plain, ByFactory? Optional);
+
     // Counts every call and throws, so a test sees both a call and a failing document.
     private sealed class CountingConverter<TEnum> : JsonConverter<TEnum>
         where TEnum : struct, Enum
@@ -211,6 +314,51 @@ public class CustomConverterTests
         {
             Calls++;
             throw new InvalidOperationException();
+        }
+    }
+
+    // Hands out the built-in number converter, as a factory of an application might.
+    private sealed class NumberFactory : JsonConverterFactory
+    {
+        public override bool CanConvert(Type typeToConvert)
+        {
+            return typeToConvert == typeof(ByFactory);
+        }
+
+        public override JsonConverter? CreateConverter(
+            Type typeToConvert, JsonSerializerOptions options)
+        {
+            return new JsonNumberEnumConverter<ByFactory>().CreateConverter(typeToConvert, options);
+        }
+    }
+
+    // Writes and reads OrderStatus as its first letter and counts every read.
+    private sealed class LetterConverter : JsonConverter<OrderStatus>
+    {
+        public static int Calls { get; private set; }
+
+        public static void Reset()
+        {
+            Calls = 0;
+        }
+
+        public override OrderStatus Read(
+            ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            Calls++;
+
+            return reader.GetString() switch
+            {
+                "P" => OrderStatus.Pending,
+                "A" => OrderStatus.Approved,
+                _ => OrderStatus.Rejected,
+            };
+        }
+
+        public override void Write(
+            Utf8JsonWriter writer, OrderStatus value, JsonSerializerOptions options)
+        {
+            writer.WriteStringValue(value.ToString()[..1]);
         }
     }
 }
