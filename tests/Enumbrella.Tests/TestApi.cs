@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -142,6 +143,15 @@ internal static class TestApi
         return Start(
             configureJson: null,
             app => app.MapGet("/nullable-query", (OrderStatus? status) => Results.NoContent()),
+            ("v1", configure));
+    }
+
+    public static Task<WebApplication> StartRangeQuery(Action<OpenApiOptions> configure)
+    {
+        return Start(
+            configureJson: null,
+            app => app.MapGet(
+                "/range-query", ([Range(1, 2)] OrderStatus status) => Results.NoContent()),
             ("v1", configure));
     }
 

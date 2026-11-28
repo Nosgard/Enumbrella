@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 using Enumbrella.Sample;
 
@@ -73,7 +74,19 @@ internal sealed record MixedResponse(OrderStatus Status, OrderStatus? Optional, 
 
 internal sealed record TwoStatusesResponse(OrderStatus First, OrderStatus Second);
 
+internal sealed record RangeResponse([property: Range(1, 2)] OrderStatus Status);
+
+internal sealed record ExclusiveRangeResponse(
+    [property: Range(1, 2, MinimumIsExclusive = true, MaximumIsExclusive = true)]
+    OrderStatus Status);
+
 internal sealed record NullableStatusResponse(OrderStatus? Status);
+
+internal sealed record AllowedStatusResponse(
+    [property: AllowedValues(OrderStatus.Pending, OrderStatus.Approved)] OrderStatus Status);
+
+internal sealed record DeniedStatusResponse(
+    [property: DeniedValues(OrderStatus.Rejected)] OrderStatus Status);
 
 internal sealed record NullableFirstResponse(OrderStatus? First, OrderStatus Second);
 
