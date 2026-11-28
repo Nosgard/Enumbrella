@@ -143,26 +143,20 @@ internal sealed class EnumSchemaTransformer : IOpenApiSchemaTransformer
         return chosen?.Description ?? "";
     }
 
+    // Null when a value is not written as a JSON number, which the integer type needs.
     private static List<JsonNode>? SerializeSortedValues(
         IEnumerable<object> values, JsonTypeInfo typeInfo, bool appendNull)
     {
-        try
-        {
-            var nodes = values.Order()
-                .Select(value => JsonSerializer.SerializeToNode(value, typeInfo)!)
-                .ToList();
+        var nodes = values.Order()
+            .Select(value => JsonSerializer.SerializeToNode(value, typeInfo)!)
+            .ToList();
 
-            if (nodes.Any(node => node.GetValueKind() != JsonValueKind.Number))
-            {
-                return null;
-            }
-
-            return appendNull ? [.. nodes, null!] : nodes;
-        }
-        catch (Exception e) when (e is JsonException or NotSupportedException)
+        if (nodes.Any(node => node.GetValueKind() != JsonValueKind.Number))
         {
             return null;
         }
+
+        return appendNull ? [.. nodes, null!] : nodes;
     }
 
     private static Member MemberOf(
