@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 using Enumbrella.Sample;
 
@@ -73,7 +74,19 @@ internal sealed record MixedResponse(OrderStatus Status, OrderStatus? Optional, 
 
 internal sealed record TwoStatusesResponse(OrderStatus First, OrderStatus Second);
 
+internal sealed record RangeResponse([property: Range(1, 2)] OrderStatus Status);
+
+internal sealed record ExclusiveRangeResponse(
+    [property: Range(1, 2, MinimumIsExclusive = true, MaximumIsExclusive = true)]
+    OrderStatus Status);
+
 internal sealed record NullableStatusResponse(OrderStatus? Status);
+
+internal sealed record AllowedStatusResponse(
+    [property: AllowedValues(OrderStatus.Pending, OrderStatus.Approved)] OrderStatus Status);
+
+internal sealed record DeniedStatusResponse(
+    [property: DeniedValues(OrderStatus.Rejected)] OrderStatus Status);
 
 internal sealed record NullableFirstResponse(OrderStatus? First, OrderStatus Second);
 
@@ -81,6 +94,9 @@ internal sealed record PlainFirstResponse(OrderStatus First, OrderStatus? Second
 
 internal sealed record StringPropertyResponse(
     [property: JsonConverter(typeof(JsonStringEnumConverter))] OrderStatus Plain);
+
+internal sealed record NumberPropertyResponse(
+    [property: JsonConverter(typeof(JsonNumberEnumConverter<OrderStatus>))] OrderStatus Plain);
 
 internal sealed record NullableStringPropertyResponse(
     [property: JsonConverter(typeof(JsonStringEnumConverter))] OrderStatus? Optional);
@@ -93,4 +109,30 @@ internal sealed record NumberFirstResponse(
     OrderStatus First,
     [property: JsonConverter(typeof(JsonStringEnumConverter))] OrderStatus Second);
 
+internal sealed record NoTypeInfoResponse(
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] OrderStatus Plain);
+
 internal sealed record ValueResponse<TValue>(TValue Value);
+
+internal enum NoMembers;
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+internal enum NoTexts;
+
+internal sealed record NoMembersResponse(NoMembers Value, NoMembers? Optional);
+
+internal sealed record NoTextsResponse(NoTexts Value, NoTexts? Optional);
+
+[JsonConverter(typeof(JsonNumberEnumConverter<Numbered>))]
+internal enum Numbered
+{
+    One = 1,
+    Two = 2,
+}
+
+internal sealed record NumberedResponse(Numbered Plain, Numbered? Optional);
+
+internal sealed record GeneratedResponse(OrderStatus Plain, OrderStatus? Optional);
+
+[JsonSerializable(typeof(GeneratedResponse))]
+internal sealed partial class GeneratedContext : JsonSerializerContext;

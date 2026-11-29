@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -38,10 +39,28 @@ internal static class TestApi
         return options => configure(options.AddSchemaTransformer(WriteEntries<TEnum>(entries)));
     }
 
-    // Adds a schema transformer that sets the string type on TEnum, then applies configure.
-    public static Action<OpenApiOptions> WithStringType<TEnum>(Action<OpenApiOptions> configure)
+    // Adds a schema transformer that sets type on TEnum, then applies configure.
+    public static Action<OpenApiOptions> WithType<TEnum>(
+        JsonSchemaType type, Action<OpenApiOptions> configure)
     {
-        return options => configure(options.AddSchemaTransformer(WriteStringType<TEnum>));
+        return options => configure(options.AddSchemaTransformer(WriteType<TEnum>(type)));
+    }
+
+    // Sets type integer and writes entries into the enum of TEnum, as another transformer might.
+    public static Action<OpenApiOptions> WithForeignInteger<TEnum>(
+        string entries, Action<OpenApiOptions> configure)
+    {
+        return WithType<TEnum>(JsonSchemaType.Integer, WithEntries<TEnum>(entries, configure));
+    }
+
+    // Gives no enum type a component, so each enum schema stays where it is used.
+    public static Action<OpenApiOptions> WithInlineEnums(Action<OpenApiOptions> configure)
+    {
+        return options =>
+        {
+            options.CreateSchemaReferenceId = InlineEnumReferenceId;
+            configure(options);
+        };
     }
 
     // Given
@@ -127,12 +146,30 @@ internal static class TestApi
             ("v1", configure));
     }
 
-    public static Task<WebApplication> StartEndpoints(params Action<WebApplication>[] endpoints)
+    public static Task<WebApplication> StartRangeQuery(Action<OpenApiOptions> configure)
+    {
+        return Start(
+            configureJson: null,
+            app => app.MapGet(
+                "/range-query", ([Range(1, 2)] OrderStatus status) => Results.NoContent()),
+            ("v1", configure));
+    }
+
+    public static Task<WebApplication> StartRoute<TValue>(
+        string template,
+        Action<OpenApiOptions> configure,
+        Action<JsonSerializerOptions>? configureJson = null)
+    {
+        return Start(configureJson, MapRoute<TValue>(template), ("v1", configure));
+    }
+
+    public static Task<WebApplication> StartEndpoints(
+        Action<OpenApiOptions> configure, params Action<WebApplication>[] endpoints)
     {
         return Start(
             configureJson: null,
             host => Array.ForEach(endpoints, map => map(host)),
-            ("v1", Register));
+            ("v1", configure));
     }
 
     public static Task<WebApplication> StartBothDocuments<TResponse>(
@@ -156,8 +193,9 @@ internal static class TestApi
         app.MapGet("/plain", () => default(OrderStatus));
     }
 
-    // The handlers with TValue go through typed delegates, because RouteHandlerAnalyzer throws on
-    // a type parameter in a lambda passed straight to MapGet or MapPost (AD0001).
+    // The handlers with TValue here and in MapRoute go through typed delegates, because
+    // RouteHandlerAnalyzer throws on a type parameter in a lambda passed straight to MapGet or
+    // MapPost (AD0001).
     private static void MapLocations<TValue>(WebApplication app)
         where TValue : struct
     {
@@ -170,6 +208,14 @@ internal static class TestApi
         app.MapGet("/nullable-query", nullableStatus);
         app.MapPost("/body", statusArray);
         app.MapPost("/numbers", (int[] numbers) => Results.NoContent());
+    }
+
+    // Maps GET template with TValue as its route parameter status.
+    public static Action<WebApplication> MapRoute<TValue>(string template)
+    {
+        Func<TValue, IResult> handler = status => Results.NoContent();
+
+        return app => app.MapGet(template, handler);
     }
 
     private static Func<OpenApiSchema, OpenApiSchemaTransformerContext, CancellationToken, Task>
@@ -186,23 +232,17 @@ internal static class TestApi
         };
     }
 
-    private static Task WriteStringType<TEnum>(
-        OpenApiSchema schema, OpenApiSchemaTransformerContext context, CancellationToken _)
+    private static Func<OpenApiSchema, OpenApiSchemaTransformerContext, CancellationToken, Task>
+        WriteType<TEnum>(JsonSchemaType type)
     {
-        if (context.JsonTypeInfo.Type == typeof(TEnum))
+        return (schema, context, _) =>
         {
-            schema.Type = JsonSchemaType.String;
-        }
+            if (context.JsonTypeInfo.Type == typeof(TEnum))
+            {
+                schema.Type = type;
+            }
 
-        return Task.CompletedTask;
-    }
-
-    private static Action<OpenApiOptions> WithInlineEnums(Action<OpenApiOptions> configure)
-    {
-        return options =>
-        {
-            options.CreateSchemaReferenceId = InlineEnumReferenceId;
-            configure(options);
+            return Task.CompletedTask;
         };
     }
 

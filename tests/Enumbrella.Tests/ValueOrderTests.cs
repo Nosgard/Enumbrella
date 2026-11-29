@@ -1,3 +1,5 @@
+using Enumbrella.Sample;
+
 namespace Enumbrella.Tests;
 
 public class ValueOrderTests
@@ -68,5 +70,20 @@ public class ValueOrderTests
             "[1,10000000000]",
             "[\"Near\",\"Far\"]",
             null);
+    }
+
+    [Fact]
+    public async Task AddEnumDescriptions_ForeignEmptyList_GetsValuesNamesAndDescriptions()
+    {
+        // Given: a schema transformer that writes an empty value list into OrderStatus before the
+        // registration
+        await using var host =
+            await TestApi.Start<Order>(TestApi.RegisterAfterEntries<OrderStatus>("[]"));
+
+        // When: the document is generated
+        var document = await TestApi.Fetch(host);
+
+        // Then: OrderStatus lists its values, both name lists and its descriptions
+        TestApi.AssertStatusComponent(document);
     }
 }

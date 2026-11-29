@@ -41,6 +41,26 @@ public class PropertyConverterTests
     }
 
     [Fact]
+    public async Task AddEnumDescriptions_NumberConverterOnPropertyOverStringOptions_ListsNumbers()
+    {
+        // Given: JsonNumberEnumConverter on an inline OrderStatus property, and the string
+        // converter in the JSON options
+        await using var host = await TestApi.StartInlineEnums<NumberPropertyResponse>(
+            TestApi.Register, TestApi.StringEnums);
+
+        // When: the document is generated
+        var document = await TestApi.Fetch(host);
+
+        // Then: the property lists the numbers with names and descriptions, as the converter on
+        // the property writes them
+        TestApi.AssertEnum(
+            TestApi.Property(document, "NumberPropertyResponse", "plain"),
+            "[0,1,2]",
+            "[\"Pending\",\"Approved\",\"Rejected\"]",
+            "[\"Waiting for approval\",\"Approved\",\"\"]");
+    }
+
+    [Fact]
     public async Task AddEnumDescriptions_StringPropertyFirst_AddsOnlyListsToSharedComponent()
     {
         // Given: a property with the string converter declared before a plain one

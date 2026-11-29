@@ -47,6 +47,100 @@ public class LocationTests
     }
 
     [Fact]
+    public async Task AddEnumDescriptions_RouteBeforeResponse_MatchesUnregistered()
+    {
+        // Given: OrderStatus first as a path parameter with alpha, then as a property of Order, in
+        // one host with the registration and one without
+        await using var registeredHost = await TestApi.StartEndpoints(
+            TestApi.Register,
+            TestApi.MapRoute<OrderStatus>("/status/{status:alpha}"),
+            TestApi.MapResponse<Order>);
+        await using var unregisteredHost = await TestApi.StartEndpoints(
+            _ => { },
+            TestApi.MapRoute<OrderStatus>("/status/{status:alpha}"),
+            TestApi.MapResponse<Order>);
+
+        // When: both documents are generated
+        var registered = await TestApi.Fetch(registeredHost);
+        var unregistered = await TestApi.Fetch(unregisteredHost);
+
+        // Then: both documents match character for character, also in the shared component that
+        // the route typed as string
+        Assert.Equal(unregistered.ToJsonString(), registered.ToJsonString());
+    }
+
+    [Fact]
+    public async Task AddEnumDescriptions_ResponseBeforeRoute_ListsOnComponentAndRefersToIt()
+    {
+        // Given: OrderStatus first as a property of Order, then as a path parameter with alpha
+        await using var host = await TestApi.StartEndpoints(
+            TestApi.Register,
+            TestApi.MapResponse<Order>,
+            TestApi.MapRoute<OrderStatus>("/status/{status:alpha}"));
+
+        // When: the document is generated
+        var document = await TestApi.Fetch(host);
+
+        // Then: the component lists values, names and descriptions, and the path parameter refers
+        // to it
+        var parameter = TestApi.Parameter(document, "/status/{status}", "status");
+
+        TestApi.AssertStatusComponent(document);
+        Assert.Equal(
+            "{\"$ref\":\"#/components/schemas/OrderStatus\"}", parameter["schema"]!.ToJsonString());
+    }
+
+    [Fact]
+    public async Task AddEnumDescriptions_InlineRouteBeforeResponse_ListsOnlyAtResponse()
+    {
+        // Given: inline OrderStatus as a path parameter with alpha first, then in Order's response
+        await using var registeredHost = await TestApi.StartEndpoints(
+            TestApi.WithInlineEnums(TestApi.Register),
+            TestApi.MapRoute<OrderStatus>("/status/{status:alpha}"), TestApi.MapResponse<Order>);
+        await using var unregisteredHost = await TestApi.StartEndpoints(
+            TestApi.WithInlineEnums(_ => { }),
+            TestApi.MapRoute<OrderStatus>("/status/{status:alpha}"), TestApi.MapResponse<Order>);
+
+        // When: both documents are generated
+        var registered = await TestApi.Fetch(registeredHost);
+        var unregistered = await TestApi.Fetch(unregisteredHost);
+
+        // Then: the parameter is unchanged, the property lists values, names and descriptions
+        Assert.Equal(
+            TestApi.Parameter(unregistered, "/status/{status}", "status").ToJsonString(),
+            TestApi.Parameter(registered, "/status/{status}", "status").ToJsonString());
+        TestApi.AssertEnum(
+            TestApi.Property(registered, "Order", "status"), "[0,1,2]",
+            "[\"Pending\",\"Approved\",\"Rejected\"]",
+            "[\"Waiting for approval\",\"Approved\",\"\"]");
+    }
+
+    [Fact]
+    public async Task AddEnumDescriptions_InlineResponseBeforeRoute_ListsOnlyAtResponse()
+    {
+        // Given: inline OrderStatus in Order's response first, then as a path parameter with alpha
+        await using var registeredHost = await TestApi.StartEndpoints(
+            TestApi.WithInlineEnums(TestApi.Register),
+            TestApi.MapResponse<Order>, TestApi.MapRoute<OrderStatus>("/status/{status:alpha}"));
+        await using var unregisteredHost = await TestApi.StartEndpoints(
+            TestApi.WithInlineEnums(_ => { }),
+            TestApi.MapResponse<Order>, TestApi.MapRoute<OrderStatus>("/status/{status:alpha}"));
+
+        // When: both documents are generated
+        var registered = await TestApi.Fetch(registeredHost);
+        var unregistered = await TestApi.Fetch(unregisteredHost);
+
+        // Then: the parameter is unchanged, the property lists values, names and descriptions
+        Assert.Equal(
+            TestApi.Parameter(unregistered, "/status/{status}", "status").ToJsonString(),
+            TestApi.Parameter(registered, "/status/{status}", "status").ToJsonString());
+        TestApi.AssertEnum(
+            TestApi.Property(registered, "Order", "status"), "[0,1,2]",
+            "[\"Pending\",\"Approved\",\"Rejected\"]",
+            "[\"Waiting for approval\",\"Approved\",\"\"]");
+    }
+
+    [Fact]
     public async Task AddEnumDescriptions_NullableQueryParameter_KeepsNullabilityOfHost()
     {
         // Given: OrderStatus? only as query parameter, so the component comes from it, in one host

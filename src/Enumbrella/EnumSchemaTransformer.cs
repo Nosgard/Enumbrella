@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Schema;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
@@ -10,22 +11,17 @@ using Member = (string Name, string Description);
 namespace Enumbrella;
 
 // Writes the value list, the member names and, when any member carries [Description], the
-// descriptions of an enum into its schema. A member without one gets an empty description.
-// A missing value list is filled in ascending numeric order, and a value declared twice keeps
-// its first member's name and description. The list filled in here ends with null when the
-// schema type allows null, with an empty name and description.
-// The host writes neither values nor a type for an enum with a custom converter; the transformer
-// leaves such a schema untouched. After another transformer adds a type or values, the
-// transformer calls that converter. If writing throws JsonException or NotSupportedException, it
-// keeps the schema as it is. If reading an entry throws one of them, the entry gets an empty name
-// and, where a description list exists, an empty description. It leaves the schema of a [Flags]
-// enum unchanged, since a combination of flags has no member name. Holds no state between calls.
+// descriptions of an enum into its schema. Only its type, value list and converter decide.
+// Has no fields that change, keeps nothing beyond the request and writes only into its document.
 internal sealed class EnumSchemaTransformer : IOpenApiSchemaTransformer
 {
     private const string VarNamesExtension = "x-enum-varnames";
     private const string EnumNamesExtension = "x-enumNames";
     private const string DescriptionsExtension = "x-enum-descriptions";
+    private static readonly Member NoMember = ("", "");
 
+    // A combination of flags has no member name. The type and the value list are checked before
+    // ResolveTypeInfo, so a schema that stays as it is costs no copy of the options.
     public Task TransformAsync(
         OpenApiSchema schema,
         OpenApiSchemaTransformerContext context,
@@ -36,19 +32,40 @@ internal sealed class EnumSchemaTransformer : IOpenApiSchemaTransformer
 
         if (!enumType.IsEnum
             || enumType.IsDefined(typeof(FlagsAttribute), false)
-            || schema is { Enum: null, Type: null })
+            || (!HasValues(schema) && !AllowsInteger(schema)))
         {
             return Task.CompletedTask;
         }
 
-        DescribeValues(schema, ResolveTypeInfo(context), enumType);
+        var typeInfo = ResolveTypeInfo(context);
+
+        if (typeInfo is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        DescribeValues(schema, typeInfo, enumType);
 
         return Task.CompletedTask;
     }
 
+    // An empty list, as another transformer may write it, counts as missing.
+    private static bool HasValues(OpenApiSchema schema)
+    {
+        return schema.Enum is { Count: > 0 };
+    }
+
+    // A route constraint such as alpha or another transformer can give the schema a type other than
+    // integer, and only an integer schema takes the filled-in values.
+    private static bool AllowsInteger(OpenApiSchema schema)
+    {
+        return schema.Type?.HasFlag(JsonSchemaType.Integer) == true;
+    }
+
     // A converter on the property decides how its values read and write. It goes into a copy of
-    // the options, so the application's options stay as they are.
-    private static JsonTypeInfo ResolveTypeInfo(OpenApiSchemaTransformerContext context)
+    // the options, so the application's options stay as they are. Null when that copy has no type
+    // info for the enum; the schema then stays as it is.
+    private static JsonTypeInfo? ResolveTypeInfo(OpenApiSchemaTransformerContext context)
     {
         var converter = context.JsonPropertyInfo?.CustomConverter;
 
@@ -60,45 +77,84 @@ internal sealed class EnumSchemaTransformer : IOpenApiSchemaTransformer
         var options = new JsonSerializerOptions(context.JsonTypeInfo.Options);
         options.Converters.Insert(0, converter);
 
-        return options.GetTypeInfo(context.JsonTypeInfo.Type);
+        try
+        {
+            return options.GetTypeInfo(context.JsonTypeInfo.Type);
+        }
+        catch (NotSupportedException)
+        {
+            return null;
+        }
     }
 
     private static void DescribeValues(OpenApiSchema schema, JsonTypeInfo typeInfo, Type enumType)
     {
-        var (byValue, hasDescriptions) = MapMembersByValue(enumType);
-        var appendNull = schema.Type?.HasFlag(JsonSchemaType.Null) == true;
-        var values = schema.Enum ?? SerializeSortedValues(byValue.Keys, typeInfo, appendNull);
+        var (membersByValue, hasDescriptions) = MapMembersByValue(enumType);
+        var values = ValuesOf(schema, typeInfo, membersByValue.Keys);
 
         if (values is null)
         {
             return;
         }
 
+        var members = values.Select(value => MemberOf(value, typeInfo, membersByValue)).ToList();
+
+        if (members.All(member => member == NoMember))
+        {
+            return;
+        }
+
         schema.Enum = values;
-        var members = values.Select(value => MemberOf(value, typeInfo, byValue)).ToList();
         WriteLists(schema, members, hasDescriptions);
+    }
+
+    // The value list on the schema, else the values to fill in; null keeps the schema.
+    private static IList<JsonNode>? ValuesOf(
+        OpenApiSchema schema, JsonTypeInfo typeInfo, IEnumerable<object> memberValues)
+    {
+        if (HasValues(schema))
+        {
+            return schema.Enum;
+        }
+
+        if (HasCustomConverter(typeInfo))
+        {
+            return null;
+        }
+
+        var appendNull = schema.Type?.HasFlag(JsonSchemaType.Null) == true;
+
+        return SerializeSortedValues(memberValues, typeInfo, appendNull);
+    }
+
+    // The exporter has no schema for a custom converter and returns true; it runs no converter.
+    private static bool HasCustomConverter(JsonTypeInfo typeInfo)
+    {
+        var schema = JsonSchemaExporter.GetJsonSchemaAsNode(typeInfo);
+
+        return schema.GetValueKind() == JsonValueKind.True;
     }
 
     // The description list depends on the attribute on any member, also on a later one that
     // shares its value with an earlier member and so never shows its own description.
-    private static (Dictionary<object, Member> Members, bool HasDescriptions) MapMembersByValue(
-        Type type)
+    private static (Dictionary<object, Member> MembersByValue, bool HasDescriptions)
+        MapMembersByValue(Type enumType)
     {
-        var members = new Dictionary<object, Member>();
+        var membersByValue = new Dictionary<object, Member>();
         var hasDescriptions = false;
 
         // GetFields returns fields in metadata order since .NET 7, and the C# compiler emits enum
         // members in declaration order, so TryAdd keeps the first declared member of each value.
-        foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.Static))
+        foreach (var field in enumType.GetFields(BindingFlags.Public | BindingFlags.Static))
         {
             var description = DescriptionOf(field);
-            var value = Enum.ToObject(type, field.GetRawConstantValue()!);
+            var value = Enum.ToObject(enumType, field.GetRawConstantValue()!);
 
             hasDescriptions |= description is not null;
-            members.TryAdd(value, (field.Name, description ?? ""));
+            membersByValue.TryAdd(value, (field.Name, description ?? ""));
         }
 
-        return (members, hasDescriptions);
+        return (membersByValue, hasDescriptions);
     }
 
     // The exact DescriptionAttribute wins, else a single derived one; several derived ones give
@@ -119,41 +175,44 @@ internal sealed class EnumSchemaTransformer : IOpenApiSchemaTransformer
         return chosen?.Description ?? "";
     }
 
+    // Null when a value is not written as a JSON number, which the integer type needs.
     private static List<JsonNode>? SerializeSortedValues(
         IEnumerable<object> values, JsonTypeInfo typeInfo, bool appendNull)
     {
-        try
-        {
-            var nodes = values.Order()
-                .Select(value => JsonSerializer.SerializeToNode(value, typeInfo)!)
-                .ToList();
+        var nodes = values.Order()
+            .Select(value => JsonSerializer.SerializeToNode(value, typeInfo)!)
+            .ToList();
 
-            return appendNull ? [.. nodes, null!] : nodes;
-        }
-        catch (Exception e) when (e is JsonException or NotSupportedException)
+        if (nodes.Any(node => node.GetValueKind() != JsonValueKind.Number))
         {
             return null;
         }
+
+        return appendNull ? [.. nodes, null!] : nodes;
     }
 
+    // Reading runs the converter of the application on an entry it may not know, so whatever it
+    // throws only leaves this entry without a name.
     private static Member MemberOf(
         JsonNode? entry, JsonTypeInfo typeInfo, Dictionary<object, Member> membersByValue)
     {
         if (entry is null)
         {
-            return ("", "");
+            return NoMember;
         }
+
+        object? value;
 
         try
         {
-            var value = JsonSerializer.Deserialize(entry, typeInfo);
-
-            return value is null ? ("", "") : membersByValue.GetValueOrDefault(value, ("", ""));
+            value = JsonSerializer.Deserialize(entry, typeInfo);
         }
-        catch (Exception e) when (e is JsonException or NotSupportedException)
+        catch (Exception)
         {
-            return ("", "");
+            return NoMember;
         }
+
+        return value is null ? NoMember : membersByValue.GetValueOrDefault(value, NoMember);
     }
 
     private static void WriteLists(
