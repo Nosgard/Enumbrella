@@ -94,7 +94,7 @@ public class PropertyConverterTests
         var registered = await TestApi.Fetch(registeredHost);
         var unregistered = await TestApi.Fetch(unregisteredHost);
 
-        // Then: the integer values get their names, and nothing else differs
+        // Then: the integer values get their names and descriptions, and nothing else differs
         TestApi.AssertStatusComponent(registered);
         Assert.Equal(
             unregistered.ToJsonString(), TestApi.WithoutAddedKeywords(registered).ToJsonString());

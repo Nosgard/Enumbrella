@@ -29,7 +29,7 @@ public class LargeEnumTests(ITestOutputHelper output)
         var (registeredTime, documents) = await TimeFetches(registered);
         var (unregisteredTime, _) = await TimeFetches(unregistered);
 
-        // Then: TestApi.Fetch takes at most 100 ms longer on average and returns all 5000 members
+        // Then: fetches take at most 100 ms longer on average and list 5000 names and descriptions
         var registeredMean = registeredTime.TotalMilliseconds / FetchCount;
         var unregisteredMean = unregisteredTime.TotalMilliseconds / FetchCount;
         var added = registeredMean - unregisteredMean;

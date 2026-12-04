@@ -12,7 +12,7 @@ public class DocumentScopeTests
         var registered = await TestApi.Fetch(app, "v1");
         var unregistered = await TestApi.Fetch(app, "v2");
 
-        // Then: v1 lists values and names, and v2 has neither
+        // Then: v1 lists values, names and descriptions, and v2 has none of them
         TestApi.AssertStatusComponent(registered);
         Assert.Null(TestApi.Schema(unregistered, "OrderStatus")["enum"]);
         Assert.DoesNotContain("\"x-enum", unregistered.ToJsonString(), StringComparison.Ordinal);

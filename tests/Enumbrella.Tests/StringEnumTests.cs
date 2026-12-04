@@ -120,7 +120,7 @@ public class StringEnumTests
         var unregistered = await TestApi.Fetch(unregisteredHost);
 
         // Then: one OrderStatus component matches the host without the registration, and it lists
-        // empty entries at null
+        // names and descriptions with an empty entry at null
         AssertStatusLikeUnregistered(registered, unregistered, "NullableFirstResponse");
         TestApi.AssertEnum(
             TestApi.Schema(registered, "OrderStatus"),

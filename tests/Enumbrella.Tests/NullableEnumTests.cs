@@ -11,7 +11,7 @@ public class NullableEnumTests
         // When: the document is generated
         var document = await TestApi.Fetch(host);
 
-        // Then: the component lists the values and both name lists
+        // Then: the component lists the values, both name lists and the descriptions
         TestApi.AssertOneStatusComponent(document);
     }
 
@@ -112,7 +112,7 @@ public class NullableEnumTests
         // When: the document is generated
         var document = await TestApi.Fetch(host);
 
-        // Then: both share one component whose values hold no null
+        // Then: both share one component whose values hold no null, with names and descriptions
         TestApi.AssertOneStatusComponent(document);
     }
 
@@ -125,7 +125,7 @@ public class NullableEnumTests
         // When: the document is generated
         var document = await TestApi.Fetch(host);
 
-        // Then: both share one component whose values hold no null
+        // Then: both share one component whose values hold no null, with names and descriptions
         TestApi.AssertOneStatusComponent(document);
     }
 
@@ -139,7 +139,7 @@ public class NullableEnumTests
         // When: the document is generated
         var document = await TestApi.Fetch(host);
 
-        // Then: both share one component whose values hold no null
+        // Then: both share one component whose values hold no null, with names and descriptions
         TestApi.AssertOneStatusComponent(document);
     }
 
@@ -153,7 +153,7 @@ public class NullableEnumTests
         // When: the document is generated
         var document = await TestApi.Fetch(host);
 
-        // Then: both share one component whose values hold no null
+        // Then: both share one component whose values hold no null, with names and descriptions
         TestApi.AssertOneStatusComponent(document);
     }
 }

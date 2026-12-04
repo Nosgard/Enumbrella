@@ -28,7 +28,7 @@ public class IdempotencyTests
         // When: the document is generated
         var document = await TestApi.Fetch(host);
 
-        // Then: both share one component that lists each name once
+        // Then: both share one component that lists each name and description once
         var schemas = TestApi.Schemas(document);
 
         Assert.Equal(
