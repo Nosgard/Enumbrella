@@ -84,6 +84,25 @@ public class PropertyConverterTests
     }
 
     [Fact]
+    public async Task AddEnumDescriptions_NullableStringPropertyFirst_ListsEmptyEntriesAtNull()
+    {
+        // Given: a nullable property with the string converter declared before a plain one
+        await using var host = await TestApi.Start<NullableStringFirstResponse>(TestApi.Register);
+
+        // When: the document is generated
+        var document = await TestApi.Fetch(host);
+
+        // Then: one OrderStatus component lists the strings with null, the names and descriptions
+        // with an empty entry at null
+        TestApi.AssertSingleComponent(document, "OrderStatus");
+        TestApi.AssertEnum(
+            TestApi.Schema(document, "OrderStatus"),
+            "[\"Pending\",\"Approved\",\"Rejected\",null]",
+            "[\"Pending\",\"Approved\",\"Rejected\",\"\"]",
+            "[\"Waiting for approval\",\"Approved\",\"\",\"\"]");
+    }
+
+    [Fact]
     public async Task AddEnumDescriptions_PlainPropertyFirst_AddsOnlyEnumAndListsToSharedComponent()
     {
         // Given: a plain property declared before one with the string converter
