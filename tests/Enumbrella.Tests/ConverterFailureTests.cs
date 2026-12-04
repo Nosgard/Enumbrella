@@ -107,12 +107,12 @@ public class ConverterFailureTests
     }
 
     [JsonConverter(typeof(NumbersOnlyConverter))]
-    internal enum NumbersOnly
+    private enum NumbersOnly
     {
         One = 1,
     }
 
-    internal sealed record NumbersOnlyResponse(NumbersOnly Value);
+    private sealed record NumbersOnlyResponse(NumbersOnly Value);
 
     // Reads and writes numbers only, like a converter that rejects text it cannot map.
     private sealed class NumbersOnlyConverter : JsonConverter<NumbersOnly>

@@ -80,7 +80,7 @@ internal static class TestApi
             ("v1", configure));
     }
 
-    public static async Task<WebApplication> Start(
+    private static async Task<WebApplication> Start(
         Action<JsonSerializerOptions>? configureJson,
         Action<WebApplication> mapEndpoints,
         params (string Name, Action<OpenApiOptions> Configure)[] documents)
@@ -359,7 +359,7 @@ internal static class TestApi
         ];
     }
 
-    public static IEnumerable<JsonObject> Objects(JsonNode? node)
+    private static IEnumerable<JsonObject> Objects(JsonNode? node)
     {
         return node switch
         {
