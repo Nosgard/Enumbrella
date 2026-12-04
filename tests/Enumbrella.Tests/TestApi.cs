@@ -180,7 +180,7 @@ internal static class TestApi
 
     public static void MapResponse<TResponse>(WebApplication app)
     {
-        app.MapGet("/", () => default(TResponse)!);
+        app.MapGet("/", () => default(TResponse));
     }
 
     public static void MapNullableStatus(WebApplication app)
@@ -225,7 +225,7 @@ internal static class TestApi
         {
             if (context.JsonTypeInfo.Type == typeof(TEnum))
             {
-                schema.Enum = JsonSerializer.Deserialize<List<JsonNode>>(entries)!;
+                schema.Enum = JsonSerializer.Deserialize<List<JsonNode>>(entries);
             }
 
             return Task.CompletedTask;
