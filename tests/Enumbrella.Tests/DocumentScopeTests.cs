@@ -3,7 +3,7 @@ namespace Enumbrella.Tests;
 public class DocumentScopeTests
 {
     [Fact]
-    public async Task AddEnumDescriptions_OneOfTwoDocumentsRegistered_OnlyItCarriesEnumExtensions()
+    public async Task AddEnumDescriptions_OneOfTwoDocumentsRegistered_OnlyItsEnumSchemaChanges()
     {
         // Given: a host where v1 has the registration and v2 does not
         await using var app = await TestApi.StartBothDocuments<ScopeResponse>();
@@ -12,23 +12,11 @@ public class DocumentScopeTests
         var registered = await TestApi.Fetch(app, "v1");
         var unregistered = await TestApi.Fetch(app, "v2");
 
-        // Then: v1 lists values, names and descriptions, and v2 has none of them
+        // Then: v1 lists values, names and descriptions, v2 has none of them, and the response
+        // type, which is no enum, matches character for character
         TestApi.AssertStatusComponent(registered);
         Assert.Null(TestApi.Schema(unregistered, "OrderStatus")["enum"]);
         Assert.DoesNotContain("\"x-enum", unregistered.ToJsonString(), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task AddEnumDescriptions_NonEnumSchema_IsIdenticalInBothDocuments()
-    {
-        // Given: a host where v1 has the registration and v2 does not
-        await using var app = await TestApi.StartBothDocuments<ScopeResponse>();
-
-        // When: both documents are fetched
-        var registered = await TestApi.Fetch(app, "v1");
-        var unregistered = await TestApi.Fetch(app, "v2");
-
-        // Then: the response type, which is no enum, matches character for character
         Assert.Equal(
             TestApi.Schema(unregistered, "ScopeResponse").ToJsonString(),
             TestApi.Schema(registered, "ScopeResponse").ToJsonString());
