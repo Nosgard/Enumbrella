@@ -43,8 +43,8 @@ public class CustomConverterTests
         // When: the document is generated
         var document = await TestApi.Fetch(host);
 
-        // Then: both list their values and both name lists, Shade has no descriptions, ByType and
-        // ByOptions stay untouched, and neither custom converter ran
+        // Then: both list their values and both name lists, OrderStatus also its descriptions,
+        // Shade has none, ByType and ByOptions stay untouched, and neither custom converter ran
         var names = "[\"Light\",\"Dark\"]";
 
         TestApi.AssertStatusComponent(document);
@@ -360,7 +360,8 @@ public class CustomConverterTests
         // When: the document is generated
         var document = await TestApi.Fetch(host);
 
-        // Then: both properties list values and both name lists, the nullable one with null
+        // Then: both properties list values and both name lists, the nullable one with null, and
+        // no description list exists
         TestApi.AssertEnum(
             TestApi.Property(document, "NumberedResponse", "plain"),
             "[1,2]",
@@ -384,7 +385,8 @@ public class CustomConverterTests
         // When: the document is generated
         var document = await TestApi.Fetch(host);
 
-        // Then: both properties list values and both name lists, the nullable one with null
+        // Then: both properties list values and both name lists, the nullable one with null, and
+        // no description list exists
         TestApi.AssertEnum(
             TestApi.Property(document, "FactoryResponse", "plain"),
             "[1,2]",
@@ -451,35 +453,35 @@ public class CustomConverterTests
     }
 
     [JsonConverter(typeof(CountingConverter<ByType>))]
-    internal enum ByType
+    private enum ByType
     {
         One = 1,
     }
 
-    internal enum ByOptions
+    private enum ByOptions
     {
         One = 1,
     }
 
-    internal sealed record ConvertedResponse(
+    private sealed record ConvertedResponse(
         ByType ByType, ByOptions ByOptions, ByOptions? Optional, OrderStatus Status, Shade Shade);
 
-    internal sealed record PropertyConvertedResponse(
+    private sealed record PropertyConvertedResponse(
         [property: JsonConverter(typeof(CountingConverter<OrderStatus>))] OrderStatus Plain,
         [property: JsonConverter(typeof(CountingConverter<OrderStatus>))] OrderStatus? Optional);
 
-    internal sealed record NullableConvertedResponse(ByType? Value);
+    private sealed record NullableConvertedResponse(ByType? Value);
 
-    internal sealed record TypeAndOptionsResponse(
+    private sealed record TypeAndOptionsResponse(
         ByType ByType, ByOptions ByOptions, ByOptions? Optional);
 
-    internal enum ByFactory
+    private enum ByFactory
     {
         One = 1,
         Two = 2,
     }
 
-    internal sealed record FactoryResponse(ByFactory Plain, ByFactory? Optional);
+    private sealed record FactoryResponse(ByFactory Plain, ByFactory? Optional);
 
     // Counts every call and throws, so a test sees both a call and a failing document.
     private sealed class CountingConverter<TEnum> : JsonConverter<TEnum>

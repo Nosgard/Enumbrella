@@ -120,7 +120,7 @@ public class StringEnumTests
         var unregistered = await TestApi.Fetch(unregisteredHost);
 
         // Then: one OrderStatus component matches the host without the registration, and it lists
-        // empty entries at null
+        // names and descriptions with an empty entry at null
         AssertStatusLikeUnregistered(registered, unregistered, "NullableFirstResponse");
         TestApi.AssertEnum(
             TestApi.Schema(registered, "OrderStatus"),
@@ -377,7 +377,7 @@ public class StringEnumTests
     }
 
     [JsonConverter(typeof(KebabCaseStrings))]
-    internal enum Window
+    private enum Window
     {
         [Description("Morning slot")]
         EarlyMorning = 1,
@@ -385,7 +385,7 @@ public class StringEnumTests
         LateEvening = 2,
     }
 
-    internal sealed record WindowResponse(Window Window);
+    private sealed record WindowResponse(Window Window);
 
     // An attribute cannot pass a naming policy, so the policy goes into a subclass.
     private sealed class KebabCaseStrings()

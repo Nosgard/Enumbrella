@@ -13,7 +13,7 @@ public class ValueOrderTests
         // When: the document is generated
         var document = await TestApi.Fetch(host);
 
-        // Then: the values ascend and each name stays with its value
+        // Then: the values ascend, each name stays with its value, and no description list exists
         TestApi.AssertEnum(
             TestApi.Schema(document, "Priority"),
             "[1,5,10]",
@@ -30,7 +30,8 @@ public class ValueOrderTests
         // When: the document is generated
         var document = await TestApi.Fetch(host);
 
-        // Then: the lowest value comes first and each name stays with it
+        // Then: the lowest value comes first, each name stays with it, and no
+        // description list exists
         TestApi.AssertEnum(
             TestApi.Schema(document, "Temperature"),
             "[-10,-1,0,5]",
@@ -47,7 +48,8 @@ public class ValueOrderTests
         // When: the document is generated
         var document = await TestApi.Fetch(host);
 
-        // Then: the values reach 255 and each name stays with its value
+        // Then: the values reach 255, each name stays with its value, and no
+        // description list exists
         TestApi.AssertEnum(
             TestApi.Schema(document, "Level"),
             "[1,255]",
@@ -64,7 +66,7 @@ public class ValueOrderTests
         // When: the document is generated
         var document = await TestApi.Fetch(host);
 
-        // Then: the large value stays intact and keeps its name
+        // Then: the large value stays intact and keeps its name, and no description list exists
         TestApi.AssertEnum(
             TestApi.Schema(document, "Distance"),
             "[1,10000000000]",

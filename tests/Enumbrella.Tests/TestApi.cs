@@ -80,7 +80,7 @@ internal static class TestApi
             ("v1", configure));
     }
 
-    public static async Task<WebApplication> Start(
+    private static async Task<WebApplication> Start(
         Action<JsonSerializerOptions>? configureJson,
         Action<WebApplication> mapEndpoints,
         params (string Name, Action<OpenApiOptions> Configure)[] documents)
@@ -180,7 +180,7 @@ internal static class TestApi
 
     public static void MapResponse<TResponse>(WebApplication app)
     {
-        app.MapGet("/", () => default(TResponse)!);
+        app.MapGet("/", () => default(TResponse));
     }
 
     public static void MapNullableStatus(WebApplication app)
@@ -225,7 +225,7 @@ internal static class TestApi
         {
             if (context.JsonTypeInfo.Type == typeof(TEnum))
             {
-                schema.Enum = JsonSerializer.Deserialize<List<JsonNode>>(entries)!;
+                schema.Enum = JsonSerializer.Deserialize<List<JsonNode>>(entries);
             }
 
             return Task.CompletedTask;
@@ -359,7 +359,7 @@ internal static class TestApi
         ];
     }
 
-    public static IEnumerable<JsonObject> Objects(JsonNode? node)
+    private static IEnumerable<JsonObject> Objects(JsonNode? node)
     {
         return node switch
         {

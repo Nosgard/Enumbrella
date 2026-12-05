@@ -32,7 +32,8 @@ public class RegistrationTests
         var registered = await SampleApi.Fetch(sampleApi);
         var unregistered = await TestApi.Fetch(unregisteredHost);
 
-        // Then: only the registered document carries x-enum extensions
+        // Then: the registered document lists values, names and descriptions of OrderStatus, and
+        // only it carries x-enum extensions
         TestApi.AssertStatusComponent(registered);
         Assert.DoesNotContain("\"x-enum", unregistered.ToJsonString(), StringComparison.Ordinal);
     }

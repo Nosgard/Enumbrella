@@ -15,6 +15,7 @@ public class LocationTests
         var document = await TestApi.Fetch(host);
 
         // Then: each location refers to the one OrderStatus component, which lists each value once
+        // with its names and descriptions
         var reference = "{\"$ref\":\"#/components/schemas/OrderStatus\"}";
 
         Assert.Equal(reference, TestApi.Property(document, "Order", "status").ToJsonString());
@@ -153,7 +154,7 @@ public class LocationTests
         var unregistered = await TestApi.Fetch(unregisteredHost);
 
         // Then: parameter and component match the host apart from the added keywords, and the
-        // component lists the values without null
+        // component lists the values without null, with names and descriptions
         Assert.Equal(
             TestApi.Parameter(unregistered, "/nullable-query", "status").ToJsonString(),
             TestApi.Parameter(registered, "/nullable-query", "status").ToJsonString());
@@ -166,11 +167,11 @@ public class LocationTests
     [Fact]
     public async Task AddEnumDescriptions_InlineNullableQueryParameter_KeepsNullabilityOfHost()
     {
-        // Given: OrderStatus? inline as query parameter, in hosts with and without the registration
+        // Given: OrderStatus? inline as the only query parameter, registered and unregistered
         await using var registeredHost =
-            await TestApi.StartInlineLocations<Order, OrderStatus>(TestApi.Register);
+            await TestApi.StartNullableQuery(TestApi.WithInlineEnums(TestApi.Register));
         await using var unregisteredHost =
-            await TestApi.StartInlineLocations<Order, OrderStatus>(_ => { });
+            await TestApi.StartNullableQuery(TestApi.WithInlineEnums(_ => { }));
 
         // When: both documents are generated
         var registered = await TestApi.Fetch(registeredHost);

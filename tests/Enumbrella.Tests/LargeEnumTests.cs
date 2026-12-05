@@ -20,16 +20,16 @@ public class LargeEnumTests(ITestOutputHelper output)
     {
         // Given: a 5000-member enum with one description on two warm hosts, one of them registered
         var responseType = typeof(ValueResponse<>).MakeGenericType(CreateEnum(memberCount: 5000));
-        await using var registered = await TestApi.Start(responseType, TestApi.Register);
-        await using var unregistered = await TestApi.Start(responseType, _ => { });
-        await TestApi.Fetch(registered);
-        await TestApi.Fetch(unregistered);
+        await using var registeredHost = await TestApi.Start(responseType, TestApi.Register);
+        await using var unregisteredHost = await TestApi.Start(responseType, _ => { });
+        await TestApi.Fetch(registeredHost);
+        await TestApi.Fetch(unregisteredHost);
 
         // When: each host serves its document ten times
-        var (registeredTime, documents) = await TimeFetches(registered);
-        var (unregisteredTime, _) = await TimeFetches(unregistered);
+        var (registeredTime, documents) = await TimeFetches(registeredHost);
+        var (unregisteredTime, _) = await TimeFetches(unregisteredHost);
 
-        // Then: TestApi.Fetch takes at most 100 ms longer on average and returns all 5000 members
+        // Then: fetches take at most 100 ms longer on average and list 5000 names and descriptions
         var registeredMean = registeredTime.TotalMilliseconds / FetchCount;
         var unregisteredMean = unregisteredTime.TotalMilliseconds / FetchCount;
         var added = registeredMean - unregisteredMean;
