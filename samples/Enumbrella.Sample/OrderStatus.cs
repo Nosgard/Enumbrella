@@ -10,5 +10,6 @@ internal enum OrderStatus
     [Description("Approved")]
     Approved = 1,
 
+    [Description("Not approved")]
     Rejected = 2,
 }

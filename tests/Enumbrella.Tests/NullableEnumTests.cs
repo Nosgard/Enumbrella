@@ -56,7 +56,7 @@ public class NullableEnumTests
             TestApi.Property(document, "NullableStatusResponse", "status"),
             "[0,1,2,null]",
             "[\"Pending\",\"Approved\",\"Rejected\",\"\"]",
-            "[\"Waiting for approval\",\"Approved\",\"\",\"\"]");
+            "[\"Waiting for approval\",\"Approved\",\"Not approved\",\"\"]");
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public class NullableEnumTests
             TestApi.Property(twice, "NullableStatusResponse", "status"),
             "[0,1,2,null]",
             "[\"Pending\",\"Approved\",\"Rejected\",\"\"]",
-            "[\"Waiting for approval\",\"Approved\",\"\",\"\"]");
+            "[\"Waiting for approval\",\"Approved\",\"Not approved\",\"\"]");
         Assert.Equal(once.ToJsonString(), twice.ToJsonString());
     }
 

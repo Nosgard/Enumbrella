@@ -38,7 +38,7 @@ public class LocationTests
         // Then: each location carries the values, both name lists and the descriptions
         var values = "[0,1,2]";
         var names = "[\"Pending\",\"Approved\",\"Rejected\"]";
-        var descriptions = "[\"Waiting for approval\",\"Approved\",\"\"]";
+        var descriptions = "[\"Waiting for approval\",\"Approved\",\"Not approved\"]";
 
         TestApi.AssertEnum(
             TestApi.Property(document, "Order", "status"), values, names, descriptions);
@@ -113,7 +113,7 @@ public class LocationTests
         TestApi.AssertEnum(
             TestApi.Property(registered, "Order", "status"), "[0,1,2]",
             "[\"Pending\",\"Approved\",\"Rejected\"]",
-            "[\"Waiting for approval\",\"Approved\",\"\"]");
+            "[\"Waiting for approval\",\"Approved\",\"Not approved\"]");
     }
 
     [Fact]
@@ -138,7 +138,7 @@ public class LocationTests
         TestApi.AssertEnum(
             TestApi.Property(registered, "Order", "status"), "[0,1,2]",
             "[\"Pending\",\"Approved\",\"Rejected\"]",
-            "[\"Waiting for approval\",\"Approved\",\"\"]");
+            "[\"Waiting for approval\",\"Approved\",\"Not approved\"]");
     }
 
     [Fact]
@@ -181,7 +181,7 @@ public class LocationTests
         var registeredQuery = TestApi.Parameter(registered, "/nullable-query", "status");
         var unregisteredQuery = TestApi.Parameter(unregistered, "/nullable-query", "status");
         var names = "[\"Pending\",\"Approved\",\"Rejected\"]";
-        var descriptions = "[\"Waiting for approval\",\"Approved\",\"\"]";
+        var descriptions = "[\"Waiting for approval\",\"Approved\",\"Not approved\"]";
 
         Assert.Equal(
             unregisteredQuery.ToJsonString(),

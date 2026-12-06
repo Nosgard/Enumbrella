@@ -406,7 +406,7 @@ internal static class TestApi
             Schema(document, "OrderStatus"),
             "[0,1,2]",
             "[\"Pending\",\"Approved\",\"Rejected\"]",
-            "[\"Waiting for approval\",\"Approved\",\"\"]");
+            "[\"Waiting for approval\",\"Approved\",\"Not approved\"]");
     }
 
     public static void AssertOneStatusComponent(JsonNode document)
