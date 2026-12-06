@@ -84,6 +84,17 @@ internal enum ReviewStatus
     Rejected = 2,
 }
 
+internal enum ApprovalStatus
+{
+    [Description("Waiting for approval")]
+    Pending = 0,
+
+    [Description("Approved")]
+    Approved = 1,
+
+    Rejected = 2,
+}
+
 internal enum Callsign
 {
     [Description("Zulu text")]
@@ -122,6 +133,10 @@ internal sealed record LabelledResponse(Labelled Labelled);
 internal sealed record LocalizedResponse(Localized Localized);
 
 internal sealed record ReviewStatusResponse(ReviewStatus Status);
+
+internal sealed record ApprovalStatusResponse(ApprovalStatus Status);
+
+internal sealed record NullableApprovalStatusResponse(ApprovalStatus? Status);
 
 internal sealed record ReviewConvertedResponse(
     [property: JsonConverter(typeof(JsonStringEnumConverter))] ReviewStatus Converted,
