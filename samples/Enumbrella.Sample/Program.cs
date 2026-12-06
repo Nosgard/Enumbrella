@@ -5,6 +5,7 @@ using Enumbrella.Sample;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Configuration["AllowedHosts"] = "localhost;127.0.0.1;[::1]";
 builder.Services.AddOpenApi(options => options.AddEnumDescriptions());
 builder.Services.ConfigureHttpJsonOptions(json => json.SerializerOptions.Converters.Add(
     new JsonStringEnumConverter<PaymentMethod>(JsonNamingPolicy.CamelCase)));

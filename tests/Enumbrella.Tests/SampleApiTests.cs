@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Mvc.Testing;
+
 namespace Enumbrella.Tests;
 
 public class SampleApiTests
@@ -19,5 +21,26 @@ public class SampleApiTests
             "[\"card\",\"invoice\",\"bankTransfer\"]",
             "[\"Card\",\"Invoice\",\"BankTransfer\"]",
             "[\"Paid by card\",\"Paid on invoice\",\"Paid by bank transfer\"]");
+    }
+
+    [Theory]
+    [InlineData("http://localhost/", 200)]
+    [InlineData("http://127.0.0.1:8081/", 200)]
+    [InlineData("http://[::1]:5080/", 200)]
+    [InlineData("http://attacker.invalid/", 400)]
+    [InlineData("http://rebind.attacker.invalid:8085/", 400)]
+    public async Task Program_RequestHost_AnswersLoopbackOnly(string baseAddress, int expected)
+    {
+        // Given: the sample API and a client whose requests carry the host of the base address
+        await using var sampleApi = SampleApi.Start();
+        using var client = sampleApi.CreateClient(
+            new WebApplicationFactoryClientOptions { BaseAddress = new Uri(baseAddress) });
+
+        // When: the client requests an order
+        using var response = await client.GetAsync(
+            "/orders/1", TestContext.Current.CancellationToken);
+
+        // Then: the loopback hosts get 200 and the foreign hosts 400
+        Assert.Equal(expected, (int)response.StatusCode);
     }
 }
