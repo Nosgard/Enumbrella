@@ -19,6 +19,12 @@
     <ProjectReference Include="../../src/Enumbrella/Enumbrella.csproj" />
   </ItemGroup>
 
+  <!-- Microsoft.Testing.Extensions.Telemetry comes with xunit.v3 and sends usage data to Microsoft
+       unless you opt out. Without its hook the test app does not register it. -->
+  <ItemGroup>
+    <TestingPlatformBuilderHook Remove="98058041-B5B6-4A75-9834-58E6DF796A22" />
+  </ItemGroup>
+
   <!-- The OpenAPI XML comment generator intercepts AddOpenApi(string, Action<OpenApiOptions>). Its
        build targets reach direct references only, so keeping it fails the build with CS9137. -->
   <Target Name="RemoveOpenApiXmlCommentGenerator" BeforeTargets="CoreCompile">
