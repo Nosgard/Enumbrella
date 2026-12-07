@@ -11,7 +11,7 @@ public class StringEnumTests
     [Fact]
     public async Task AddEnumDescriptions_CamelCaseStrings_NamesAndDescriptionsFollowEachString()
     {
-        // Given: OrderStatus as camelCase strings, with descriptions on Pending and Approved
+        // Given: OrderStatus as camelCase strings, with a description on each member
         await using var host = await TestApi.Start<Order>(TestApi.Register, CamelCaseStrings);
 
         // When: the document is generated
@@ -22,7 +22,7 @@ public class StringEnumTests
             TestApi.Schema(document, "OrderStatus"),
             "[\"pending\",\"approved\",\"rejected\"]",
             "[\"Pending\",\"Approved\",\"Rejected\"]",
-            "[\"Waiting for approval\",\"Approved\",\"\"]");
+            "[\"Waiting for approval\",\"Approved\",\"Not approved\"]");
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public class StringEnumTests
             TestApi.Schema(document, "OrderStatus"),
             "[\"pending\",\"approved\",\"rejected\",null]",
             "[\"Pending\",\"Approved\",\"Rejected\",\"\"]",
-            "[\"Waiting for approval\",\"Approved\",\"\",\"\"]");
+            "[\"Waiting for approval\",\"Approved\",\"Not approved\",\"\"]");
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public class StringEnumTests
             TestApi.Schema(registered, "OrderStatus"),
             "[\"pending\",\"approved\",\"rejected\"]",
             "[\"Pending\",\"Approved\",\"Rejected\"]",
-            "[\"Waiting for approval\",\"Approved\",\"\"]");
+            "[\"Waiting for approval\",\"Approved\",\"Not approved\"]");
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public class StringEnumTests
             TestApi.Schema(registered, "OrderStatus"),
             "[\"pending\",\"approved\",\"rejected\",null]",
             "[\"Pending\",\"Approved\",\"Rejected\",\"\"]",
-            "[\"Waiting for approval\",\"Approved\",\"\",\"\"]");
+            "[\"Waiting for approval\",\"Approved\",\"Not approved\",\"\"]");
     }
 
     [Fact]
@@ -145,12 +145,12 @@ public class StringEnumTests
             TestApi.Property(document, "PlainFirstResponse", "first"),
             "[\"pending\",\"approved\",\"rejected\"]",
             "[\"Pending\",\"Approved\",\"Rejected\"]",
-            "[\"Waiting for approval\",\"Approved\",\"\"]");
+            "[\"Waiting for approval\",\"Approved\",\"Not approved\"]");
         TestApi.AssertEnum(
             TestApi.Property(document, "PlainFirstResponse", "second"),
             "[\"pending\",\"approved\",\"rejected\",null]",
             "[\"Pending\",\"Approved\",\"Rejected\",\"\"]",
-            "[\"Waiting for approval\",\"Approved\",\"\",\"\"]");
+            "[\"Waiting for approval\",\"Approved\",\"Not approved\",\"\"]");
     }
 
     [Fact]
@@ -173,7 +173,7 @@ public class StringEnumTests
             TestApi.Schema(document, "OrderStatus"),
             "[\"pending\",\"approved\",\"rejected\"]",
             "[\"Pending\",\"Approved\",\"Rejected\"]",
-            "[\"Waiting for approval\",\"Approved\",\"\"]");
+            "[\"Waiting for approval\",\"Approved\",\"Not approved\"]");
     }
 
     [Fact]
@@ -190,7 +190,7 @@ public class StringEnumTests
         // Then: at each of the three locations, each string gets its C# name and its description
         var values = "[\"pending\",\"approved\",\"rejected\"]";
         var names = "[\"Pending\",\"Approved\",\"Rejected\"]";
-        var descriptions = "[\"Waiting for approval\",\"Approved\",\"\"]";
+        var descriptions = "[\"Waiting for approval\",\"Approved\",\"Not approved\"]";
 
         Assert.All(
             TestApi.LocationSchemas(document),
@@ -213,7 +213,7 @@ public class StringEnumTests
             TestApi.Schema(document, "OrderStatus"),
             names,
             names,
-            "[\"Waiting for approval\",\"Approved\",\"\"]");
+            "[\"Waiting for approval\",\"Approved\",\"Not approved\"]");
     }
 
     [Fact]
@@ -350,7 +350,7 @@ public class StringEnumTests
             TestApi.Schema(registered, "OrderStatus"),
             values,
             "[\"Pending\",\"Approved\",\"Rejected\"]",
-            "[\"Waiting for approval\",\"Approved\",\"\"]");
+            "[\"Waiting for approval\",\"Approved\",\"Not approved\"]");
         Assert.Equal(values, TestApi.Schema(unregistered, "OrderStatus")["enum"]!.ToJsonString());
         Assert.DoesNotContain("\"x-enum", unregistered.ToJsonString(), StringComparison.Ordinal);
     }

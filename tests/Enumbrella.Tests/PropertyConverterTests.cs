@@ -19,7 +19,7 @@ public class PropertyConverterTests
             TestApi.Property(document, "StringPropertyResponse", "plain"),
             names,
             names,
-            "[\"Waiting for approval\",\"Approved\",\"\"]");
+            "[\"Waiting for approval\",\"Approved\",\"Not approved\"]");
     }
 
     [Fact]
@@ -37,7 +37,7 @@ public class PropertyConverterTests
             TestApi.Property(document, "NullableStringPropertyResponse", "optional"),
             "[\"Pending\",\"Approved\",\"Rejected\",null]",
             "[\"Pending\",\"Approved\",\"Rejected\",\"\"]",
-            "[\"Waiting for approval\",\"Approved\",\"\",\"\"]");
+            "[\"Waiting for approval\",\"Approved\",\"Not approved\",\"\"]");
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public class PropertyConverterTests
             TestApi.Property(document, "NumberPropertyResponse", "plain"),
             "[0,1,2]",
             "[\"Pending\",\"Approved\",\"Rejected\"]",
-            "[\"Waiting for approval\",\"Approved\",\"\"]");
+            "[\"Waiting for approval\",\"Approved\",\"Not approved\"]");
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public class PropertyConverterTests
             TestApi.Schema(registered, "OrderStatus"),
             names,
             names,
-            "[\"Waiting for approval\",\"Approved\",\"\"]");
+            "[\"Waiting for approval\",\"Approved\",\"Not approved\"]");
         Assert.Equal(
             unregistered.ToJsonString(), TestApi.WithoutAddedKeywords(registered).ToJsonString());
     }
@@ -99,7 +99,7 @@ public class PropertyConverterTests
             TestApi.Schema(document, "OrderStatus"),
             "[\"Pending\",\"Approved\",\"Rejected\",null]",
             "[\"Pending\",\"Approved\",\"Rejected\",\"\"]",
-            "[\"Waiting for approval\",\"Approved\",\"\",\"\"]");
+            "[\"Waiting for approval\",\"Approved\",\"Not approved\",\"\"]");
     }
 
     [Fact]

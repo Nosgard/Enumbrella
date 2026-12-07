@@ -416,12 +416,12 @@ public class CustomConverterTests
             TestApi.Property(document, "GeneratedResponse", "plain"),
             "[0,1,2]",
             "[\"Pending\",\"Approved\",\"Rejected\"]",
-            "[\"Waiting for approval\",\"Approved\",\"\"]");
+            "[\"Waiting for approval\",\"Approved\",\"Not approved\"]");
         TestApi.AssertEnum(
             TestApi.Property(document, "GeneratedResponse", "optional"),
             "[0,1,2,null]",
             "[\"Pending\",\"Approved\",\"Rejected\",\"\"]",
-            "[\"Waiting for approval\",\"Approved\",\"\",\"\"]");
+            "[\"Waiting for approval\",\"Approved\",\"Not approved\",\"\"]");
     }
 
     [Fact]
@@ -443,7 +443,7 @@ public class CustomConverterTests
             TestApi.Schema(document, "OrderStatus"),
             "[\"P\",\"A\",\"R\"]",
             "[\"Pending\",\"Approved\",\"Rejected\"]",
-            "[\"Waiting for approval\",\"Approved\",\"\"]");
+            "[\"Waiting for approval\",\"Approved\",\"Not approved\"]");
         Assert.True(LetterConverter.Calls > 0);
     }
 

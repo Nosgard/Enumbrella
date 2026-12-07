@@ -110,4 +110,39 @@ public class DescriptionTests
             "[\"Card\",\"Cash\"]",
             "[\"Translated card\",\"\"]");
     }
+
+    [Fact]
+    public async Task AddEnumDescriptions_MemberWithoutDescription_GetsEmptyDescription()
+    {
+        // Given: ApprovalStatus describes Pending and Approved but not Rejected
+        await using var host = await TestApi.Start<ApprovalStatusResponse>(TestApi.Register);
+
+        // When: the document is generated
+        var document = await TestApi.Fetch(host);
+
+        // Then: each value gets its name in both name lists and a description, empty for Rejected
+        TestApi.AssertEnum(
+            TestApi.Schema(document, "ApprovalStatus"),
+            "[0,1,2]",
+            "[\"Pending\",\"Approved\",\"Rejected\"]",
+            "[\"Waiting for approval\",\"Approved\",\"\"]");
+    }
+
+    [Fact]
+    public async Task AddEnumDescriptions_InlineNullableEnumWithUndescribedMember_KeepsEmptyEntry()
+    {
+        // Given: a nullable ApprovalStatus that stays inline and has no description on Rejected
+        await using var host =
+            await TestApi.StartInlineEnums<NullableApprovalStatusResponse>(TestApi.Register);
+
+        // When: the document is generated
+        var document = await TestApi.Fetch(host);
+
+        // Then: each list has an entry for null, and Rejected gets an empty description before it
+        TestApi.AssertEnum(
+            TestApi.Property(document, "NullableApprovalStatusResponse", "status"),
+            "[0,1,2,null]",
+            "[\"Pending\",\"Approved\",\"Rejected\",\"\"]",
+            "[\"Waiting for approval\",\"Approved\",\"\",\"\"]");
+    }
 }
