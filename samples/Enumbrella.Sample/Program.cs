@@ -17,7 +17,9 @@ app.MapScalarApiReference(options => options
     .DisableAgent()
     .DisableDefaultFonts()
     .HideDeveloperTools()
-    .HideClientButton());
+    .HideClientButton()
+    .WithTitle("Enumbrella.Sample"));
+app.MapGet("/", () => Results.Redirect("/scalar/")).ExcludeFromDescription();
 app.MapGet("/orders/{id}", (int id) => new Order(id, OrderStatus.Pending));
 app.MapGet("/payments/{id}", (int id) => new Payment(id, PaymentMethod.Card));
 
