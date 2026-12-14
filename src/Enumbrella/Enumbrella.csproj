@@ -2,6 +2,19 @@
 
   <PropertyGroup>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Adds values, member names and descriptions to OpenAPI enum schemas.</Description>
+    <Authors>Nosgard</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/Nosgard/Enumbrella</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Nosgard/Enumbrella</RepositoryUrl>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <!-- On GitHub Actions the build writes /_/ for the source paths in DLL and PDB, so the package
+       names no path of the runner. Local builds keep the real paths, which the debugger needs. -->
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>
 
   <ItemGroup>
@@ -14,8 +27,9 @@
     <Using Remove="System.Net.Http" />
   </ItemGroup>
 
-  <!-- GenerateDocumentationFile also turns on the OpenAPI XML comment generator; the package never
-       calls AddOpenApi, so its code would ship unused. ExcludeAssets would reach the consumers. -->
+  <!-- The Microsoft.AspNetCore.OpenApi reference brings in the OpenAPI XML comment generator; the
+       package never calls AddOpenApi, so its code would ship unused. ExcludeAssets="analyzers" on
+       the reference still hands the generator to the compiler. -->
   <Target Name="RemoveOpenApiXmlCommentGenerator" BeforeTargets="CoreCompile">
     <ItemGroup>
       <Analyzer Remove="@(Analyzer)"
