@@ -24,6 +24,12 @@ jobs:
         with:
           global-json-file: global.json
 
+      # NuGet takes a package from its package folder without checking its signature again. The
+      # runner empties RUNNER_TEMP when the job starts, so this folder holds only packages that
+      # this job restored.
+      - name: Use an empty package folder
+        run: echo "NUGET_PACKAGES=$RUNNER_TEMP/nuget-packages" >> "$GITHUB_ENV"
+
       - name: Restore
         run: dotnet restore --locked-mode
 
@@ -32,3 +38,162 @@ jobs:
 
       - name: Test
         run: dotnet test -c Release --no-build
+
+      # The app references Enumbrella only as the package this step packs, like a user's app. The
+      # config of its second restore names only the pack folder, so the step fails if that package
+      # is missing or has another version. Each dotnet call runs from the repository root, where
+      # global.json picks the SDK. The step fails if MSBuild evaluates the app with another SDK.
+      # The plain document has no AddEnumDescriptions and must lack all four lists.
+      - name: Pack Enumbrella and check it in a trimmed app
+        run: |
+          version="0.0.0-ci.$GITHUB_RUN_NUMBER"
+          packed="$RUNNER_TEMP/enumbrella-package"
+          app="$RUNNER_TEMP/app"
+
+          dotnet pack src/Enumbrella/Enumbrella.csproj -c Release --no-build --no-restore \
+            -p:Version="$version" -o "$packed"
+          unzip -p "$packed/Enumbrella.$version.nupkg" Enumbrella.nuspec
+          unzip -l "$packed/Enumbrella.$version.nupkg"
+
+          dotnet new web --no-restore -o "$app"
+          project_file() {
+            cat > "$app/app.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk.Web">
+            <PropertyGroup>
+              <TargetFramework>net10.0</TargetFramework>
+              <Nullable>enable</Nullable>
+              <ImplicitUsings>enable</ImplicitUsings>
+              <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
+              <PublishTrimmed>true</PublishTrimmed>
+              <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+              <WarningsNotAsErrors>NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+            </PropertyGroup>
+            <ItemGroup>$1</ItemGroup>
+          </Project>
+          EOF
+          }
+          project_file ""
+          cat > "$app/Program.cs" <<'EOF'
+          using System.ComponentModel;
+          using System.Net;
+          using System.Text.Json.Nodes;
+          using System.Text.Json.Serialization;
+          using Enumbrella;
+
+          var builder = WebApplication.CreateBuilder(args);
+          builder.Services.ConfigureHttpJsonOptions(options =>
+              options.SerializerOptions.TypeInfoResolverChain.Insert(0, AppJsonContext.Default));
+          builder.Services.AddOpenApi(options => options.AddEnumDescriptions());
+          builder.Services.AddOpenApi("plain");
+
+          await using var app = builder.Build();
+          app.Urls.Add("http://127.0.0.1:0");
+          app.MapOpenApi();
+          app.MapGet("/status", () => OrderStatus.Pending);
+          await app.StartAsync();
+
+          var passed = await SelfCheck.Run(app.Urls.Single());
+          await app.StopAsync();
+
+          return passed ? 0 : 1;
+
+          static class SelfCheck
+          {
+              static readonly (string Key, string Json)[] ReadmeLists =
+              [
+                  ("enum", "[0, 1, 2]"),
+                  ("x-enum-varnames", """["Pending", "Approved", "Rejected"]"""),
+                  ("x-enumNames", """["Pending", "Approved", "Rejected"]"""),
+                  ("x-enum-descriptions",
+                      """["Waiting for approval", "Approved", "Not approved"]"""),
+              ];
+
+              public static async Task<bool> Run(string address)
+              {
+                  using var client = new HttpClient { BaseAddress = new Uri(address) };
+                  var described = CompareLists(await FetchSchema(client, "/openapi/v1.json"));
+                  var plainSchema = await FetchSchema(client, "/openapi/plain.json");
+                  var plain = CompareLists(plainSchema);
+                  var plainType = Compare(plainSchema, "type", "\"integer\"");
+
+                  Console.WriteLine($"Self-check at {address}: v1 {Report(described)}; "
+                      + $"plain type {plainType}, {Report(plain)}");
+
+                  return described.All(result => result == "matches")
+                      && plain.All(result => result == "missing")
+                      && plainType == "matches";
+              }
+
+              static string[] CompareLists(JsonObject schema) =>
+                  [.. ReadmeLists.Select(list => Compare(schema, list.Key, list.Json))];
+
+              static string Report(string[] results) => string.Join(", ",
+                  ReadmeLists.Zip(results, (list, result) => $"{list.Key} {result}"));
+
+              static async Task<JsonObject> FetchSchema(HttpClient client, string path)
+              {
+                  using var response = await client.GetAsync(path);
+
+                  if (response.StatusCode != HttpStatusCode.OK)
+                  {
+                      throw new InvalidOperationException(
+                          $"{path}: HTTP {(int)response.StatusCode}");
+                  }
+
+                  var document = JsonNode.Parse(await response.Content.ReadAsStringAsync());
+
+                  return document?["components"]?["schemas"]?["OrderStatus"] as JsonObject
+                      ?? throw new InvalidOperationException($"{path} has no OrderStatus schema");
+              }
+
+              static string Compare(JsonObject schema, string key, string expectedJson)
+              {
+                  if (!schema.TryGetPropertyValue(key, out var actual))
+                  {
+                      return "missing";
+                  }
+
+                  var matches = JsonNode.DeepEquals(actual, JsonNode.Parse(expectedJson));
+
+                  return matches ? "matches" : "differs";
+              }
+          }
+
+          public enum OrderStatus
+          {
+              [Description("Waiting for approval")]
+              Pending,
+              [Description("Approved")]
+              Approved,
+              [Description("Not approved")]
+              Rejected,
+          }
+
+          [JsonSerializable(typeof(OrderStatus))]
+          internal partial class AppJsonContext : JsonSerializerContext
+          {
+          }
+          EOF
+
+          app_sdk="$(dotnet msbuild "$app/app.csproj" -getProperty:NETCoreSdkVersion)"
+          dotnet_sdk="$(dotnet --version)"
+          echo "SDK of dotnet: $dotnet_sdk, SDK that MSBuild uses for the app: $app_sdk"
+          [[ "$app_sdk" =~ ^10\.0\.4[0-9][0-9]$ ]]
+          test "$app_sdk" = "$dotnet_sdk"
+
+          dotnet restore "$app" --configfile "$GITHUB_WORKSPACE/nuget.config"
+
+          project_file "<PackageReference Include=\"Enumbrella\" Version=\"[$version]\" />"
+          cat > "$RUNNER_TEMP/pack-folder.config" <<EOF
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="enumbrella" value="$packed" />
+            </packageSources>
+          </configuration>
+          EOF
+          dotnet restore "$app" --configfile "$RUNNER_TEMP/pack-folder.config"
+
+          dotnet build "$app" -c Release --no-restore
+          dotnet publish "$app" -c Release --no-restore -o "$RUNNER_TEMP/publish"
+          "$RUNNER_TEMP/publish/app"
