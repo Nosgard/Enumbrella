@@ -19,7 +19,11 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" VersionOverride="[10.0.14, 11.0.0)" />
+    <!-- PrivateAssets="none" passes this package's build file on to projects that reference
+         Enumbrella. Without the file, a project fails with CS9137 if the XML comment generator
+         intercepts its AddOpenApi call. -->
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" VersionOverride="[10.0.14, 11.0.0)"
+                      PrivateAssets="none" />
   </ItemGroup>
 
   <ItemGroup>
