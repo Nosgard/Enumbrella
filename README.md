@@ -8,23 +8,23 @@ Enumbrella is a NuGet package for ASP.NET Core APIs that build their OpenAPI doc
 
 Without Enumbrella, the document describes an integer enum as `"type": "integer"`. It does not say which values exist or that `1` means `Approved`. With Enumbrella, Scalar shows `1 = Approved`, and client generators such as NSwag name the enum member `Approved` (see [Supported tools](#supported-tools)).
 
-`OrderStatus` from the [sample app](samples/Enumbrella.Sample) in Scalar, without Enumbrella:
+`OrderStatus` from the [sample app](https://github.com/Nosgard/Enumbrella/tree/main/samples/Enumbrella.Sample) in Scalar, without Enumbrella:
 
-![Scalar shows OrderStatus as type integer without any values](docs/images/before.png)
+![Scalar shows OrderStatus as type integer without any values](https://raw.githubusercontent.com/Nosgard/Enumbrella/11aecf5af154d8568305f88a998b65fe90e88360/docs/images/before.png)
 
 With Enumbrella:
 
-![Scalar shows OrderStatus with the values 0 = Pending, 1 = Approved and 2 = Rejected, each with its description](docs/images/after.png)
+![Scalar shows OrderStatus with the values 0 = Pending, 1 = Approved and 2 = Rejected, each with its description](https://raw.githubusercontent.com/Nosgard/Enumbrella/11aecf5af154d8568305f88a998b65fe90e88360/docs/images/after.png)
 
 ## Installation
 
-Enumbrella 0.1.0 is not published on NuGet.org yet. Once it is, add the package to your project:
+Add the package to your project:
 
 ```shell
 dotnet add package Enumbrella
 ```
 
-Your project needs .NET 10 and its own package reference to `Microsoft.AspNetCore.OpenApi`, 10.0.14 or later. Enumbrella does not work with Swashbuckle.
+Your project needs .NET 10. Enumbrella brings `Microsoft.AspNetCore.OpenApi` 10.0.14 or later with it. If your app gets Enumbrella through a class library, add a reference to `Microsoft.AspNetCore.OpenApi` 10.0.14 or later to the app, or reference Enumbrella in the app directly. Otherwise the build fails with error CS9137 at the `AddOpenApi` call. Enumbrella does not work with Swashbuckle.
 
 ## Usage
 
@@ -109,7 +109,7 @@ app.MapOpenApi("/internal/openapi/{documentName:regex(^internal$)}.json")
 
 ## Sample app
 
-[`samples/Enumbrella.Sample`](samples/Enumbrella.Sample) is a small API with an integer enum (`OrderStatus`) and a string enum (`PaymentMethod`), both with descriptions. Run it with a .NET SDK that matches [`global.json`](global.json):
+[`samples/Enumbrella.Sample`](https://github.com/Nosgard/Enumbrella/tree/main/samples/Enumbrella.Sample) is a small API with an integer enum (`OrderStatus`) and a string enum (`PaymentMethod`), both with descriptions. Run it with a .NET SDK that matches [`global.json`](https://github.com/Nosgard/Enumbrella/blob/main/global.json):
 
 ```shell
 cd samples/Enumbrella.Sample
@@ -137,7 +137,7 @@ openapi-typescript needs `--enum` to use the names and descriptions, and hey-api
 ## Limitations
 
 - Version 0.1 supports only .NET 10 with `Microsoft.AspNetCore.OpenApi` 10.0.14 or later. It does not support .NET 11 yet.
-- A trimmed or Native AOT publish reports the warning IL2104 for Enumbrella, but the published app writes all lists.
+- A trimmed publish reports no trim warning for Enumbrella. In a trimmed app, ASP.NET Core needs a `JsonSerializerContext` that lists your enums, registered with `ConfigureHttpJsonOptions`. Without it, `/openapi/v1.json` returns an error once an endpoint uses one of them.
 - `[Flags]` enums stay unchanged.
 - An enum that your own `JsonConverter` writes stays unchanged. `JsonStringEnumConverter` and `JsonNumberEnumConverter` do not count as your own.
   - Workaround: register a schema transformer before `AddEnumDescriptions()` that fills in `enum`. Enumbrella adds a name and a description for each entry it can read back through your converter.
@@ -153,8 +153,8 @@ Report a bug or ask a question in an [issue](https://github.com/Nosgard/Enumbrel
 
 ## Contributing
 
-Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), and report vulnerabilities as [SECURITY.md](SECURITY.md) describes.
+Contributions are welcome. Start with [CONTRIBUTING.md](https://github.com/Nosgard/Enumbrella/blob/main/CONTRIBUTING.md), and report vulnerabilities as [SECURITY.md](https://github.com/Nosgard/Enumbrella/blob/main/SECURITY.md) describes.
 
 ## License
 
-Enumbrella is licensed under the [MIT](LICENSE) license.
+Enumbrella is licensed under the [MIT](https://github.com/Nosgard/Enumbrella/blob/main/LICENSE) license.
