@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
+    inputs:
+      version:
+        description: Package version from the release tag, without the leading v.
+        type: string
 
 permissions:
   contents: read
@@ -15,6 +20,9 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # A release passes the version of its tag. Other runs build 0.0.0-ci.<run number>.
+      ENUMBRELLA_VERSION: ${{ inputs.version || format('0.0.0-ci.{0}', github.run_number) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,28 +41,34 @@ jobs:
       - name: Restore
         run: dotnet restore --locked-mode
 
+      # Build, test and pack get the same version, so the assembly attributes and the package
+      # version agree.
       - name: Build
-        run: dotnet build -c Release --no-restore
+        run: dotnet build -c Release --no-restore -p:Version="$ENUMBRELLA_VERSION"
 
       - name: Test
-        run: dotnet test -c Release --no-build
+        run: dotnet test -c Release --no-build -p:Version="$ENUMBRELLA_VERSION"
 
-      # The app references Enumbrella only as the package this step packs, like a user's app. The
+      - name: Pack
+        run: |
+          packed="$RUNNER_TEMP/enumbrella-package"
+          nupkg="$packed/Enumbrella.$ENUMBRELLA_VERSION.nupkg"
+          dotnet pack src/Enumbrella/Enumbrella.csproj -c Release --no-build --no-restore \
+            -p:Version="$ENUMBRELLA_VERSION" -o "$packed"
+          unzip -p "$nupkg" Enumbrella.nuspec
+          unzip -l "$nupkg"
+          echo "PACK_DIR=$packed" >> "$GITHUB_ENV"
+          echo "NUPKG=$nupkg" >> "$GITHUB_ENV"
+
+      # The app references Enumbrella only as the package the pack step made, like a user's app. The
       # config of its second restore names only the pack folder, so the step fails if that package
       # is missing or has another version. Each dotnet call runs from the repository root, where
       # global.json picks the SDK. The step fails if dotnet or MSBuild for the app uses an SDK
       # other than the exact version global.json names.
       # The plain document has no AddEnumDescriptions and must lack all four lists.
-      - name: Pack Enumbrella and check it in a trimmed app
+      - name: Check the packed Enumbrella in a trimmed app
         run: |
-          version="0.0.0-ci.$GITHUB_RUN_NUMBER"
-          packed="$RUNNER_TEMP/enumbrella-package"
           app="$RUNNER_TEMP/app"
-
-          dotnet pack src/Enumbrella/Enumbrella.csproj -c Release --no-build --no-restore \
-            -p:Version="$version" -o "$packed"
-          unzip -p "$packed/Enumbrella.$version.nupkg" Enumbrella.nuspec
-          unzip -l "$packed/Enumbrella.$version.nupkg"
 
           dotnet new web --no-restore -o "$app"
           project_file() {
@@ -187,12 +201,13 @@ jobs:
 
           dotnet restore "$app" --configfile "$GITHUB_WORKSPACE/nuget.config"
 
-          project_file "<PackageReference Include=\"Enumbrella\" Version=\"[$version]\" />"
+          project_file \
+            "<PackageReference Include=\"Enumbrella\" Version=\"[$ENUMBRELLA_VERSION]\" />"
           cat > "$RUNNER_TEMP/pack-folder.config" <<EOF
           <configuration>
             <packageSources>
               <clear />
-              <add key="enumbrella" value="$packed" />
+              <add key="enumbrella" value="$PACK_DIR" />
             </packageSources>
           </configuration>
           EOF
