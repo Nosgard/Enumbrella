@@ -9,9 +9,17 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/Nosgard/Enumbrella</PackageProjectUrl>
     <RepositoryUrl>https://github.com/Nosgard/Enumbrella</RepositoryUrl>
+    <Copyright>Copyright (c) 2026 Nosgard</Copyright>
+    <PackageTags>openapi;aspnetcore;enum;x-enum-varnames;x-enum-descriptions</PackageTags>
+    <PackageReleaseNotes>$(RepositoryUrl)/releases/tag/v$(Version)</PackageReleaseNotes>
+    <PackageIcon>icon.png</PackageIcon>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="icon.png" Pack="true" PackagePath="\" />
+  </ItemGroup>
 
   <!-- On GitHub Actions the build writes /_/ for the source paths in DLL and PDB, so the package
        names no path of the runner. Local builds keep the real paths, which the debugger needs. -->
