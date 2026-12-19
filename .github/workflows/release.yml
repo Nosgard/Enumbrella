@@ -1,0 +1,143 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check that the tag points to a commit on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+      # Versions that start with 0.0.0- belong to builds without a release.
+      - name: Read the version from the tag
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
+          if ! [[ "$TAG" =~ $re ]]; then
+            echo "Tag $TAG is not v<major>.<minor>.<patch>[-<prerelease>]." >&2
+            exit 1
+          fi
+
+          version="${TAG#v}"
+          if [[ "$version" == 0.0.0-* ]]; then
+            echo "Tag $TAG has a version that starts with 0.0.0-." >&2
+            exit 1
+          fi
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: verify
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ needs.verify.outputs.version }}
+
+  # Pushes the two files the build job checked and hashed, without a checkout or a build.
+  publish:
+    needs: [verify, build]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        id: download
+        with:
+          name: enumbrella-package
+          path: ${{ runner.temp }}/release-package
+
+      - name: Compare the packages with the hashes of the build job
+        env:
+          RELEASE_VERSION: ${{ needs.verify.outputs.version }}
+          PACKAGE_SHA256: ${{ needs.build.outputs.package-sha256 }}
+          SYMBOLS_SHA256: ${{ needs.build.outputs.symbols-sha256 }}
+          DOWNLOAD_DIR: ${{ steps.download.outputs.download-path }}
+        run: |
+          nupkg="$DOWNLOAD_DIR/Enumbrella.$RELEASE_VERSION.nupkg"
+          snupkg="$DOWNLOAD_DIR/Enumbrella.$RELEASE_VERSION.snupkg"
+          echo "Expected: $PACKAGE_SHA256 (.nupkg), $SYMBOLS_SHA256 (.snupkg)"
+          [[ "$PACKAGE_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$SYMBOLS_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          ls -A "$DOWNLOAD_DIR"
+          test "$(find "$DOWNLOAD_DIR" -mindepth 1 | wc -l)" -eq 2
+          printf '%s  %s\n' "$PACKAGE_SHA256" "$nupkg" "$SYMBOLS_SHA256" "$snupkg" | sha256sum -c
+          echo "NUPKG=$nupkg" >> "$GITHUB_ENV"
+          echo "SNUPKG=$snupkg" >> "$GITHUB_ENV"
+
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: login
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      # With both files in one push, a re-run skips the .snupkg because nuget.org
+      # already has the .nupkg.
+      - name: Push to nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "$NUPKG" --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json --no-symbols --skip-duplicate
+          dotnet nuget push "$SNUPKG" --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+  # --skip-duplicate passes the push on any 409, also one that rejects a new version.
+  confirm:
+    needs: [verify, publish]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      # nuget.org docs: indexing usually takes under 15 minutes, after an hour contact support.
+      - name: Wait until nuget.org serves the version
+        env:
+          PACKAGE_ID: enumbrella
+          RELEASE_VERSION: ${{ needs.verify.outputs.version }}
+          WAIT_SECONDS: 3600
+          POLL_SECONDS: 30
+        run: |
+          url="https://api.nuget.org/v3-flatcontainer/$PACKAGE_ID/index.json"
+          version="${RELEASE_VERSION,,}"
+          index="$(mktemp)"
+
+          listed() {
+            local status
+            status="$(curl -sS --max-time 20 -o "$index" -w '%{http_code}' "$url")" &&
+              [ "$status" = 200 ] &&
+              jq -e --arg v "$version" '.versions | arrays | any(.[]; . == $v)' "$index" > /dev/null
+          }
+
+          until listed; do
+            if (( SECONDS >= WAIT_SECONDS )); then
+              echo "nuget.org does not list $PACKAGE_ID $version after $WAIT_SECONDS seconds." \
+                "The push already ran; re-run only the failed jobs to check again." >&2
+              exit 1
+            fi
+
+            sleep "$POLL_SECONDS"
+          done
+
+          echo "nuget.org lists $PACKAGE_ID $version."
