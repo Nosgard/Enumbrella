@@ -9,6 +9,13 @@ on:
       version:
         description: Package version from the release tag, without the leading v.
         type: string
+    outputs:
+      package-sha256:
+        description: SHA-256 of the .nupkg this run packed.
+        value: ${{ jobs.build.outputs.package-sha256 }}
+      symbols-sha256:
+        description: SHA-256 of the .snupkg this run packed.
+        value: ${{ jobs.build.outputs.symbols-sha256 }}
 
 permissions:
   contents: read
@@ -20,6 +27,9 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      package-sha256: ${{ steps.hash.outputs.package }}
+      symbols-sha256: ${{ steps.hash.outputs.symbols }}
     env:
       # A release passes the version of its tag. Other runs build 0.0.0-ci.<run number>.
       ENUMBRELLA_VERSION: ${{ inputs.version || format('0.0.0-ci.{0}', github.run_number) }}
@@ -59,6 +69,20 @@ jobs:
           unzip -l "$nupkg"
           echo "PACK_DIR=$packed" >> "$GITHUB_ENV"
           echo "NUPKG=$nupkg" >> "$GITHUB_ENV"
+          echo "SNUPKG=$packed/Enumbrella.$ENUMBRELLA_VERSION.snupkg" >> "$GITHUB_ENV"
+
+      # A release compares the files it downloads with these hashes before it pushes them.
+      - name: Hash the packages
+        id: hash
+        run: |
+          ls -A "$PACK_DIR"
+          test "$(find "$PACK_DIR" -mindepth 1 | wc -l)" -eq 2
+          nupkg_sum="$(sha256sum "$NUPKG")"
+          snupkg_sum="$(sha256sum "$SNUPKG")"
+          echo "$nupkg_sum"
+          echo "$snupkg_sum"
+          echo "package=${nupkg_sum%% *}" >> "$GITHUB_OUTPUT"
+          echo "symbols=${snupkg_sum%% *}" >> "$GITHUB_OUTPUT"
 
       # The app references Enumbrella only as the package the pack step made, like a user's app. The
       # config of its second restore names only the pack folder, so the step fails if that package
@@ -216,3 +240,15 @@ jobs:
           dotnet build "$app" -c Release --no-restore
           dotnet publish "$app" -c Release --no-restore -o "$RUNNER_TEMP/publish"
           "$RUNNER_TEMP/publish/app"
+
+      # Only a release passes a version. Its publish job downloads these two files.
+      - name: Upload the packages for the release
+        if: inputs.version != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: enumbrella-package
+          path: |
+            ${{ env.NUPKG }}
+            ${{ env.SNUPKG }}
+          if-no-files-found: error
+          retention-days: 30
