@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- CI and release builds pass the real version with -p:Version. -->
+    <Version>0.0.0-dev</Version>
     <Description>Adds values, member names and descriptions to OpenAPI enum schemas.</Description>
     <Authors>Nosgard</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
