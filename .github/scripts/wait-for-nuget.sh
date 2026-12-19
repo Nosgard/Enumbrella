@@ -3,7 +3,7 @@
 # Exits 0 only if nuget.org serves RELEASE_VERSION in lowercase, otherwise with a non-zero code.
 set -e
 
-url="https://api.nuget.org/v3-flatcontainer/$PACKAGE_ID/index.json"
+url="https://api.nuget.org/v3-flatcontainerX/$PACKAGE_ID/index.json"
 version="${RELEASE_VERSION,,}"
 index="$(mktemp)"
 
