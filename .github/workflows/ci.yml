@@ -42,7 +42,8 @@ jobs:
       # The app references Enumbrella only as the package this step packs, like a user's app. The
       # config of its second restore names only the pack folder, so the step fails if that package
       # is missing or has another version. Each dotnet call runs from the repository root, where
-      # global.json picks the SDK. The step fails if MSBuild evaluates the app with another SDK.
+      # global.json picks the SDK. The step fails if dotnet or MSBuild for the app uses an SDK
+      # other than the exact version global.json names.
       # The plain document has no AddEnumDescriptions and must lack all four lists.
       - name: Pack Enumbrella and check it in a trimmed app
         run: |
@@ -175,11 +176,14 @@ jobs:
           }
           EOF
 
+          sdk="$(jq -r '.sdk.version // empty' global.json)"
           app_sdk="$(dotnet msbuild "$app/app.csproj" -getProperty:NETCoreSdkVersion)"
           dotnet_sdk="$(dotnet --version)"
-          echo "SDK of dotnet: $dotnet_sdk, SDK that MSBuild uses for the app: $app_sdk"
-          [[ "$app_sdk" =~ ^10\.0\.4[0-9][0-9]$ ]]
-          test "$app_sdk" = "$dotnet_sdk"
+          echo "SDK in global.json: $sdk, SDK of dotnet: $dotnet_sdk," \
+            "SDK that MSBuild uses for the app: $app_sdk"
+          [[ "$sdk" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$dotnet_sdk" = "$sdk"
+          test "$app_sdk" = "$sdk"
 
           dotnet restore "$app" --configfile "$GITHUB_WORKSPACE/nuget.config"
 
