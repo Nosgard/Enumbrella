@@ -442,13 +442,13 @@
       "enumbrella": {
         "type": "Project",
         "dependencies": {
-          "Microsoft.AspNetCore.OpenApi": "[10.0.14, 11.0.0)"
+          "Microsoft.AspNetCore.OpenApi": "[10.0.14, )"
         }
       },
       "enumbrella.sample": {
         "type": "Project",
         "dependencies": {
-          "Enumbrella": "[1.0.0, )",
+          "Enumbrella": "[0.0.0-dev, )",
           "Microsoft.AspNetCore.OpenApi": "[10.0.14, )",
           "Scalar.AspNetCore": "[2.21.0, )"
         }

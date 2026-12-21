@@ -18,6 +18,21 @@ updates:
       prefix: "build"
       include: "scope"
 
+  # Keeps the exact SDK version in global.json current.
+  - package-ecosystem: "dotnet-sdk"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 14
+    ignore:
+      # SDK 11 belongs to .NET 11, which the project does not target yet.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: "build"
+      include: "scope"
+
   # Keeps the SHA pins of the workflow actions current, one grouped pull request at a time.
   - package-ecosystem: "github-actions"
     directory: "/"

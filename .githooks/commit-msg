@@ -8,7 +8,9 @@ msg=$(sed '/^# -* >8 -*$/,$d' "$msg_file" | tr -d '\r' | grep -v '^#')
 header=$(printf '%s\n' "$msg" | sed -n '1p')
 second=$(printf '%s\n' "$msg" | sed -n '2p')
 
-# Messages git writes itself for merges, reverts and history cleanup stay allowed.
+# First lines that skip the checks below: "fixup! ", "squash! ", "amend! ", "Merge branch ",
+# "Merge remote-tracking branch ", "Merge tag ", "Merge commit ", "Merge pull request ",
+# and 'Revert "' when the message has a line "This reverts commit <hash>.".
 case "$header" in
   "fixup! "*|"squash! "*|"amend! "*) exit 0 ;;
   "Merge branch "*|"Merge remote-tracking branch "*|"Merge tag "*) exit 0 ;;

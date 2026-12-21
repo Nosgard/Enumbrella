@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -145,7 +146,7 @@ internal sealed class EnumSchemaTransformer : IOpenApiSchemaTransformer
 
         // GetFields returns fields in metadata order since .NET 7, and the C# compiler emits enum
         // members in declaration order, so TryAdd keeps the first declared member of each value.
-        foreach (var field in enumType.GetFields(BindingFlags.Public | BindingFlags.Static))
+        foreach (var field in GetEnumFields(enumType))
         {
             var description = DescriptionOf(field);
             var value = Enum.ToObject(enumType, field.GetRawConstantValue()!);
@@ -155,6 +156,11 @@ internal sealed class EnumSchemaTransformer : IOpenApiSchemaTransformer
         }
 
         return (membersByValue, hasDescriptions);
+
+        [UnconditionalSuppressMessage("Trimming", "IL2070",
+            Justification = "The trimmer keeps all fields of an enum type, including static ones.")]
+        static FieldInfo[] GetEnumFields(Type type) =>
+            type.GetFields(BindingFlags.Public | BindingFlags.Static);
     }
 
     // The exact DescriptionAttribute wins, else a single derived one; several derived ones give

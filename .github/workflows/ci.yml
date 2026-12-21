@@ -4,6 +4,18 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
+    inputs:
+      version:
+        description: Package version from the release tag, without the leading v.
+        type: string
+    outputs:
+      package-sha256:
+        description: SHA-256 of the .nupkg this run packed.
+        value: ${{ jobs.build.outputs.package-sha256 }}
+      symbols-sha256:
+        description: SHA-256 of the .snupkg this run packed.
+        value: ${{ jobs.build.outputs.symbols-sha256 }}
 
 permissions:
   contents: read
@@ -11,24 +23,519 @@ permissions:
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
   TESTINGPLATFORM_TELEMETRY_OPTOUT: 1
+  POWERSHELL_TELEMETRY_OPTOUT: 1
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      package-sha256: ${{ steps.hash.outputs.package }}
+      symbols-sha256: ${{ steps.hash.outputs.symbols }}
+    env:
+      # A release passes the version of its tag. Other runs build 0.0.0-ci.<run number>.
+      ENUMBRELLA_VERSION: ${{ inputs.version || format('0.0.0-ci.{0}', github.run_number) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # The release job confirm runs this script after the push. Here it has to find a version
+      # that exists and miss one that does not, so an address without a version list or a filter
+      # that always or never matches fails the build before a release.
+      - name: Check the script that waits for nuget.org
+        env:
+          POLL_SECONDS: 10
+        run: |
+          script=.github/scripts/wait-for-nuget.sh
+
+          existing=0
+          PACKAGE_ID=newtonsoft.json RELEASE_VERSION=8.0.1-BETA1 WAIT_SECONDS=120 \
+            bash "$script" || existing=$?
+
+          missing=0
+          PACKAGE_ID=newtonsoft.json RELEASE_VERSION=99.0.0-rc.1 WAIT_SECONDS=0 \
+            bash "$script" || missing=$?
+
+          echo "Exit codes: $existing for an existing version (expected 0)," \
+            "$missing for a missing one (expected not 0)."
+
+          if (( existing != 0 || missing == 0 )); then
+            exit 1
+          fi
+
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
+      # NuGet takes a package from its package folder without checking its signature again. The
+      # runner empties RUNNER_TEMP when the job starts, so this folder holds only packages that
+      # this job restored.
+      - name: Use an empty package folder
+        run: echo "NUGET_PACKAGES=$RUNNER_TEMP/nuget-packages" >> "$GITHUB_ENV"
+
       - name: Restore
         run: dotnet restore --locked-mode
 
+      # Build, test and pack get the same version, so the assembly attributes and the package
+      # version agree.
       - name: Build
-        run: dotnet build -c Release --no-restore
+        run: dotnet build -c Release --no-restore -p:Version="$ENUMBRELLA_VERSION"
 
       - name: Test
-        run: dotnet test -c Release --no-build
+        run: dotnet test -c Release --no-build -p:Version="$ENUMBRELLA_VERSION"
+
+      - name: Pack
+        run: |
+          packed="$RUNNER_TEMP/enumbrella-package"
+          nupkg="$packed/Enumbrella.$ENUMBRELLA_VERSION.nupkg"
+          dotnet pack src/Enumbrella/Enumbrella.csproj -c Release --no-build --no-restore \
+            -p:Version="$ENUMBRELLA_VERSION" -o "$packed"
+          unzip -p "$nupkg" Enumbrella.nuspec
+          echo "PACK_DIR=$packed" >> "$GITHUB_ENV"
+          echo "NUPKG=$nupkg" >> "$GITHUB_ENV"
+          echo "SNUPKG=$packed/Enumbrella.$ENUMBRELLA_VERSION.snupkg" >> "$GITHUB_ENV"
+
+      # A release compares the files it downloads with these hashes before it pushes them.
+      - name: Hash the packages
+        id: hash
+        run: |
+          ls -A "$PACK_DIR"
+          test "$(find "$PACK_DIR" -mindepth 1 | wc -l)" -eq 2
+          nupkg_sum="$(sha256sum "$NUPKG")"
+          snupkg_sum="$(sha256sum "$SNUPKG")"
+          echo "$nupkg_sum"
+          echo "$snupkg_sum"
+          echo "package=${nupkg_sum%% *}" >> "$GITHUB_OUTPUT"
+          echo "symbols=${snupkg_sum%% *}" >> "$GITHUB_OUTPUT"
+
+      # Checks the packed files before the app test runs code from nuget.org. MSBuild only
+      # evaluates the project here and restores nothing. Without -p:Version it returns the
+      # default version, which has to stay 0.0.0-dev. The reader runs on the pwsh of the image
+      # and reads DLL and PDB as data with System.Reflection.Metadata. The package folder must
+      # look the same before and after it.
+      - name: Check the package
+        run: |
+          extracted="$RUNNER_TEMP/package-check"
+
+          project="$(dotnet msbuild src/Enumbrella/Enumbrella.csproj -getProperty:Version \
+            -getProperty:PackageReadmeFile -getProperty:PackageIcon \
+            -getItem:None -getItem:PackageReference)"
+          default_version="$(jq -r '.Properties.Version' <<< "$project")"
+          readme="$(jq -r '.Properties.PackageReadmeFile' <<< "$project")"
+          icon="$(jq -r '.Properties.PackageIcon' <<< "$project")"
+          if [ "$default_version" != 0.0.0-dev ]; then
+            echo "Without -p:Version the project builds $default_version instead of 0.0.0-dev." >&2
+            exit 1
+          fi
+          if [ -z "$readme" ]; then
+            echo "The project sets no PackageReadmeFile, so the package has no README." >&2
+            exit 1
+          fi
+          if [ -z "$icon" ]; then
+            echo "The project sets no PackageIcon, so the package has no icon." >&2
+            exit 1
+          fi
+
+          check_entries() {
+            local package="$1" entries entry
+            shift
+            local allowed=("[Content_Types].xml" _rels/.rels Enumbrella.nuspec .signature.p7s "$@")
+            entries="$(unzip -Z1 "$package")"
+            echo "Entries of $package:"
+            echo "$entries"
+            if [ -z "$entries" ]; then
+              echo "$package has no entries." >&2
+              return 1
+            fi
+
+            while IFS= read -r entry; do
+              if [[ "$entry" =~ ^package/services/metadata/core-properties/[^/]+\.psmdcp$ ]] ||
+                printf '%s\n' "${allowed[@]}" | grep -qxF -- "$entry"; then
+                continue
+              fi
+
+              echo "$package has an unexpected entry: $entry" >&2
+              return 1
+            done <<< "$entries"
+          }
+          check_entries "$NUPKG" lib/net10.0/Enumbrella.dll lib/net10.0/Enumbrella.xml \
+            "$readme" "$icon"
+          check_entries "$SNUPKG" lib/net10.0/Enumbrella.pdb
+
+          check_packed_file() {
+            local name="$1" sources
+            sources="$(jq -r --arg name "$name" '.Items.None[]
+              | select(.Pack == "true" and .Filename + .Extension == $name) | .FullPath' \
+              <<< "$project")"
+            if [ "$(unzip -Z1 "$NUPKG" | grep -cxF -- "$name")" -ne 1 ]; then
+              echo "The .nupkg must hold $name exactly once." >&2
+              return 1
+            fi
+            if [ -z "$sources" ] || [ "$(wc -l <<< "$sources")" -ne 1 ]; then
+              echo "The project must pack exactly one file named $name." >&2
+              return 1
+            fi
+
+            unzip -p "$NUPKG" "$name" | cmp - "$sources"
+            echo "$name in the .nupkg equals $sources"
+          }
+          check_packed_file "$readme"
+          check_packed_file "$icon"
+
+          range="$(jq -r '.Items.PackageReference[]
+            | select(.Identity == "Microsoft.AspNetCore.OpenApi") | .VersionOverride // empty' \
+            <<< "$project")"
+          if [ -z "$range" ] || [ "$(wc -l <<< "$range")" -ne 1 ]; then
+            echo "The project must set one VersionOverride for Microsoft.AspNetCore.OpenApi." >&2
+            exit 1
+          fi
+          copyright="$(sed -n 3p LICENSE)"
+          commit="$(git rev-parse HEAD)"
+
+          mkdir -p "$extracted"
+          unzip -q "$NUPKG" Enumbrella.nuspec lib/net10.0/Enumbrella.dll -d "$extracted/nupkg"
+          unzip -q "$SNUPKG" lib/net10.0/Enumbrella.pdb -d "$extracted/snupkg"
+
+          reader="$RUNNER_TEMP/check-package.ps1"
+          cat > "$reader" <<'EOF'
+          param(
+              [string] $Nuspec, [string] $Dll, [string] $Pdb, [string] $Version,
+              [string] $Readme, [string] $Icon, [string] $Range, [string] $Copyright,
+              [string] $Commit
+          )
+
+          $ErrorActionPreference = 'Stop'
+          Set-StrictMode -Version Latest
+          # A framework assembly of the runtime, not a file from the package.
+          Add-Type -AssemblyName System.Reflection.Metadata
+
+          $repository = 'https://github.com/Nosgard/Enumbrella'
+
+          function Get-Single($parent, $name) {
+              $nodes = @($parent.SelectNodes("*[local-name()='$name']"))
+              if ($nodes.Count -ne 1) {
+                  throw "The .nuspec has $($nodes.Count) <$name> elements, expected 1."
+              }
+
+              return $nodes[0]
+          }
+
+          function Assert-Equal($actual, $expected, $what) {
+              if (-not [string]::Equals($actual, $expected, [StringComparison]::Ordinal)) {
+                  throw "$what is '$actual', expected '$expected'."
+              }
+          }
+
+          function Read-AttributeString([byte[]] $blob) {
+              if ($blob.Length -lt 3 -or $blob[0] -ne 1 -or $blob[1] -ne 0 -or $blob[2] -ge 0x80) {
+                  throw 'AssemblyInformationalVersion has no string value of up to 127 bytes.'
+              }
+
+              return [Text.Encoding]::UTF8.GetString($blob, 3, $blob[2])
+          }
+
+          [xml] $document = Get-Content -Raw -LiteralPath $Nuspec
+          $metadata = Get-Single $document.DocumentElement 'metadata'
+          $license = Get-Single $metadata 'license'
+          Assert-Equal (Get-Single $metadata 'version').InnerText $Version '<version>'
+          Assert-Equal (Get-Single $metadata 'authors').InnerText 'Nosgard' '<authors>'
+          Assert-Equal $license.InnerText 'MIT' '<license>'
+          Assert-Equal $license.GetAttribute('type') 'expression' 'The type of <license>'
+          Assert-Equal (Get-Single $metadata 'projectUrl').InnerText $repository '<projectUrl>'
+          Assert-Equal (Get-Single $metadata 'repository').GetAttribute('url') $repository `
+              'The url of <repository>'
+          Assert-Equal (Get-Single $metadata 'copyright').InnerText $Copyright '<copyright>'
+          Assert-Equal (Get-Single $metadata 'readme').InnerText $Readme '<readme>'
+          Assert-Equal (Get-Single $metadata 'icon').InnerText $Icon '<icon>'
+
+          if ([string]::IsNullOrWhiteSpace((Get-Single $metadata 'tags').InnerText)) {
+              throw 'The .nuspec has empty <tags>.'
+          }
+
+          Assert-Equal (Get-Single $metadata 'releaseNotes').InnerText `
+              "$repository/releases/tag/v$Version" '<releaseNotes>'
+
+          $groups = @((Get-Single $metadata 'dependencies').SelectNodes("*[local-name()='group']"))
+          if ($groups.Count -ne 1) {
+              throw "The .nuspec has $($groups.Count) dependency groups, expected 1."
+          }
+
+          Assert-Equal $groups[0].GetAttribute('targetFramework') 'net10.0' 'The dependency group'
+          $dependencies = @($groups[0].SelectNodes("*[local-name()='dependency']"))
+          if ($dependencies.Count -ne 1) {
+              throw "The dependency group has $($dependencies.Count) dependencies, expected 1."
+          }
+
+          Assert-Equal $dependencies[0].GetAttribute('id') 'Microsoft.AspNetCore.OpenApi' `
+              'The dependency'
+          Assert-Equal $dependencies[0].GetAttribute('version') $Range 'Its range'
+
+          $dllStream = [IO.File]::OpenRead($Dll)
+          $peReader = [System.Reflection.PortableExecutable.PEReader]::new($dllStream)
+          $codeView = @($peReader.ReadDebugDirectory() | Where-Object {
+              $_.Type -eq [System.Reflection.PortableExecutable.DebugDirectoryEntryType]::CodeView
+          })
+          if ($codeView.Count -ne 1) {
+              throw "The DLL has $($codeView.Count) CodeView entries, expected 1."
+          }
+
+          $pdbPath = $peReader.ReadCodeViewDebugDirectoryData($codeView[0]).Path
+          if (-not $pdbPath.StartsWith('/_/', [StringComparison]::Ordinal)) {
+              throw "The CodeView entry of the DLL is $pdbPath, which does not start with /_/."
+          }
+
+          $dllReader = [System.Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($peReader)
+          $assemblyAttributes = $dllReader.GetAssemblyDefinition().GetCustomAttributes()
+          $versions = @(foreach ($handle in $assemblyAttributes) {
+              $attribute = $dllReader.GetCustomAttribute($handle)
+              if ($attribute.Constructor.Kind -ne 'MemberReference') {
+                  continue
+              }
+
+              $constructor = $dllReader.GetMemberReference(
+                  [System.Reflection.Metadata.MemberReferenceHandle] $attribute.Constructor)
+              if ($constructor.Parent.Kind -ne 'TypeReference') {
+                  continue
+              }
+
+              $type = $dllReader.GetTypeReference(
+                  [System.Reflection.Metadata.TypeReferenceHandle] $constructor.Parent)
+              $namespace = $dllReader.GetString($type.Namespace)
+              $typeName = $dllReader.GetString($type.Name)
+              if ($namespace.Equals('System.Reflection', [StringComparison]::Ordinal) -and
+                  $typeName.Equals(
+                      'AssemblyInformationalVersionAttribute', [StringComparison]::Ordinal)) {
+                  Read-AttributeString ($dllReader.GetBlobBytes($attribute.Value))
+              }
+          })
+          if ($versions.Count -ne 1) {
+              throw "The DLL has $($versions.Count) AssemblyInformationalVersion values, not 1."
+          }
+
+          if (-not $versions[0].StartsWith("$Version+", [StringComparison]::Ordinal)) {
+              throw "AssemblyInformationalVersion is $($versions[0]), expected $Version+<commit>."
+          }
+
+          $pdbProvider = [System.Reflection.Metadata.MetadataReaderProvider]::FromPortablePdbStream(
+              [IO.File]::OpenRead($Pdb))
+          $pdbReader = $pdbProvider.GetMetadataReader()
+          $documents = @(foreach ($handle in $pdbReader.Documents) {
+              $pdbReader.GetString($pdbReader.GetDocument($handle).Name)
+          })
+          if ($documents.Count -eq 0) {
+              throw 'The PDB has no documents.'
+          }
+
+          foreach ($name in $documents) {
+              if (-not $name.StartsWith('/_/', [StringComparison]::Ordinal)) {
+                  throw "The PDB has the document $name, which does not start with /_/."
+              }
+          }
+
+          $sourceLinkKind = [guid] 'cc110556-a091-4d38-9fec-25ab9a351a6a'
+          $sourceLinks = @(foreach ($handle in $pdbReader.CustomDebugInformation) {
+              $information = $pdbReader.GetCustomDebugInformation($handle)
+              if ($pdbReader.GetGuid($information.Kind) -eq $sourceLinkKind) {
+                  [Text.Encoding]::UTF8.GetString($pdbReader.GetBlobBytes($information.Value))
+              }
+          })
+          $expectedSourceLink = '{"documents":{"/_/*":"https://raw.githubusercontent.com/' +
+              "Nosgard/Enumbrella/$Commit/*`"}}"
+          if ($sourceLinks.Count -ne 1) {
+              throw "The PDB has $($sourceLinks.Count) Source Link mappings, expected 1."
+          }
+
+          Assert-Equal $sourceLinks[0] $expectedSourceLink 'The Source Link mapping'
+
+          Write-Output ".nuspec: version $Version, Microsoft.AspNetCore.OpenApi $Range"
+          Write-Output "CodeView path of the DLL: $pdbPath"
+          Write-Output "AssemblyInformationalVersion: $($versions[0])"
+          Write-Output "Documents in the PDB: $($documents.Count), all under /_/"
+          Write-Output "Source Link: $($sourceLinks[0])"
+          EOF
+
+          packages_before="$(find "$NUGET_PACKAGES" -mindepth 2 -maxdepth 2 | sort)"
+          test -n "$packages_before"
+          pwsh --version
+          pwsh -NoProfile -NonInteractive -File "$reader" \
+            -Nuspec "$extracted/nupkg/Enumbrella.nuspec" \
+            -Dll "$extracted/nupkg/lib/net10.0/Enumbrella.dll" \
+            -Pdb "$extracted/snupkg/lib/net10.0/Enumbrella.pdb" \
+            -Version "$ENUMBRELLA_VERSION" -Readme "$readme" -Icon "$icon" -Range "$range" \
+            -Copyright "$copyright" -Commit "$commit"
+          packages_after="$(find "$NUGET_PACKAGES" -mindepth 2 -maxdepth 2 | sort)"
+          echo "Package folder before the reader: $(wc -l <<< "$packages_before") versions," \
+            "$(sha256sum <<< "$packages_before")"
+          echo "Package folder after the reader: $(wc -l <<< "$packages_after") versions," \
+            "$(sha256sum <<< "$packages_after")"
+          test "$packages_before" = "$packages_after"
+
+      # The app references Enumbrella only as the package the pack step made, like a user's app. The
+      # config of its second restore names only the pack folder, so the step fails if that package
+      # is missing or has another version. Each dotnet call runs from the repository root, where
+      # global.json picks the SDK. The step fails if dotnet or MSBuild for the app uses an SDK
+      # other than the exact version global.json names.
+      # The plain document has no AddEnumDescriptions and must lack all four lists.
+      - name: Check the packed Enumbrella in a trimmed app
+        run: |
+          app="$RUNNER_TEMP/app"
+
+          dotnet new web --no-restore -o "$app"
+          project_file() {
+            cat > "$app/app.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk.Web">
+            <PropertyGroup>
+              <TargetFramework>net10.0</TargetFramework>
+              <Nullable>enable</Nullable>
+              <ImplicitUsings>enable</ImplicitUsings>
+              <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
+              <PublishTrimmed>true</PublishTrimmed>
+              <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+              <WarningsNotAsErrors>NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+            </PropertyGroup>
+            <ItemGroup>$1</ItemGroup>
+          </Project>
+          EOF
+          }
+          project_file ""
+          cat > "$app/Program.cs" <<'EOF'
+          using System.ComponentModel;
+          using System.Net;
+          using System.Text.Json.Nodes;
+          using System.Text.Json.Serialization;
+          using Enumbrella;
+
+          var builder = WebApplication.CreateBuilder(args);
+          builder.Services.ConfigureHttpJsonOptions(options =>
+              options.SerializerOptions.TypeInfoResolverChain.Insert(0, AppJsonContext.Default));
+          builder.Services.AddOpenApi(options => options.AddEnumDescriptions());
+          builder.Services.AddOpenApi("plain");
+
+          await using var app = builder.Build();
+          app.Urls.Add("http://127.0.0.1:0");
+          app.MapOpenApi();
+          app.MapGet("/status", () => OrderStatus.Pending);
+          await app.StartAsync();
+
+          var passed = await SelfCheck.Run(app.Urls.Single());
+          await app.StopAsync();
+
+          return passed ? 0 : 1;
+
+          static class SelfCheck
+          {
+              static readonly (string Key, string Json)[] ReadmeLists =
+              [
+                  ("enum", "[0, 1, 2]"),
+                  ("x-enum-varnames", """["Pending", "Approved", "Rejected"]"""),
+                  ("x-enumNames", """["Pending", "Approved", "Rejected"]"""),
+                  ("x-enum-descriptions",
+                      """["Waiting for approval", "Approved", "Not approved"]"""),
+              ];
+
+              public static async Task<bool> Run(string address)
+              {
+                  using var client = new HttpClient { BaseAddress = new Uri(address) };
+                  var described = CompareLists(await FetchSchema(client, "/openapi/v1.json"));
+                  var plainSchema = await FetchSchema(client, "/openapi/plain.json");
+                  var plain = CompareLists(plainSchema);
+                  var plainType = Compare(plainSchema, "type", "\"integer\"");
+
+                  Console.WriteLine($"Self-check at {address}: v1 {Report(described)}; "
+                      + $"plain type {plainType}, {Report(plain)}");
+
+                  return described.All(result => result == "matches")
+                      && plain.All(result => result == "missing")
+                      && plainType == "matches";
+              }
+
+              static string[] CompareLists(JsonObject schema) =>
+                  [.. ReadmeLists.Select(list => Compare(schema, list.Key, list.Json))];
+
+              static string Report(string[] results) => string.Join(", ",
+                  ReadmeLists.Zip(results, (list, result) => $"{list.Key} {result}"));
+
+              static async Task<JsonObject> FetchSchema(HttpClient client, string path)
+              {
+                  using var response = await client.GetAsync(path);
+
+                  if (response.StatusCode != HttpStatusCode.OK)
+                  {
+                      throw new InvalidOperationException(
+                          $"{path}: HTTP {(int)response.StatusCode}");
+                  }
+
+                  var document = JsonNode.Parse(await response.Content.ReadAsStringAsync());
+
+                  return document?["components"]?["schemas"]?["OrderStatus"] as JsonObject
+                      ?? throw new InvalidOperationException($"{path} has no OrderStatus schema");
+              }
+
+              static string Compare(JsonObject schema, string key, string expectedJson)
+              {
+                  if (!schema.TryGetPropertyValue(key, out var actual))
+                  {
+                      return "missing";
+                  }
+
+                  var matches = JsonNode.DeepEquals(actual, JsonNode.Parse(expectedJson));
+
+                  return matches ? "matches" : "differs";
+              }
+          }
+
+          public enum OrderStatus
+          {
+              [Description("Waiting for approval")]
+              Pending,
+              [Description("Approved")]
+              Approved,
+              [Description("Not approved")]
+              Rejected,
+          }
+
+          [JsonSerializable(typeof(OrderStatus))]
+          internal partial class AppJsonContext : JsonSerializerContext
+          {
+          }
+          EOF
+
+          sdk="$(jq -r '.sdk.version // empty' global.json)"
+          app_sdk="$(dotnet msbuild "$app/app.csproj" -getProperty:NETCoreSdkVersion)"
+          dotnet_sdk="$(dotnet --version)"
+          echo "SDK in global.json: $sdk, SDK of dotnet: $dotnet_sdk," \
+            "SDK that MSBuild uses for the app: $app_sdk"
+          [[ "$sdk" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$dotnet_sdk" = "$sdk"
+          test "$app_sdk" = "$sdk"
+
+          dotnet restore "$app" --configfile "$GITHUB_WORKSPACE/nuget.config"
+
+          project_file \
+            "<PackageReference Include=\"Enumbrella\" Version=\"[$ENUMBRELLA_VERSION]\" />"
+          cat > "$RUNNER_TEMP/pack-folder.config" <<EOF
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="enumbrella" value="$PACK_DIR" />
+            </packageSources>
+          </configuration>
+          EOF
+          dotnet restore "$app" --configfile "$RUNNER_TEMP/pack-folder.config"
+
+          dotnet build "$app" -c Release --no-restore
+          dotnet publish "$app" -c Release --no-restore -o "$RUNNER_TEMP/publish"
+          "$RUNNER_TEMP/publish/app"
+
+      # Only a release passes a version. Its publish job downloads these two files.
+      - name: Upload the packages for the release
+        if: inputs.version != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: enumbrella-package
+          path: |
+            ${{ env.NUPKG }}
+            ${{ env.SNUPKG }}
+          if-no-files-found: error
+          retention-days: 30

@@ -25,13 +25,4 @@
     <TestingPlatformBuilderHook Remove="98058041-B5B6-4A75-9834-58E6DF796A22" />
   </ItemGroup>
 
-  <!-- The OpenAPI XML comment generator intercepts AddOpenApi(string, Action<OpenApiOptions>). Its
-       build targets reach direct references only, so keeping it fails the build with CS9137. -->
-  <Target Name="RemoveOpenApiXmlCommentGenerator" BeforeTargets="CoreCompile">
-    <ItemGroup>
-      <Analyzer Remove="@(Analyzer)"
-                Condition="'%(Filename)' == 'Microsoft.AspNetCore.OpenApi.SourceGenerators'" />
-    </ItemGroup>
-  </Target>
-
 </Project>

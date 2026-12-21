@@ -2,14 +2,26 @@
 
   <PropertyGroup>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- CI and release builds pass the real version with -p:Version. -->
+    <Version>0.0.0-dev</Version>
     <Description>Adds values, member names and descriptions to OpenAPI enum schemas.</Description>
     <Authors>Nosgard</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/Nosgard/Enumbrella</PackageProjectUrl>
     <RepositoryUrl>https://github.com/Nosgard/Enumbrella</RepositoryUrl>
+    <Copyright>Copyright (c) 2026 Nosgard</Copyright>
+    <PackageTags>openapi;aspnetcore;enum;x-enum-varnames;x-enum-descriptions</PackageTags>
+    <PackageReleaseNotes>$(RepositoryUrl)/releases/tag/v$(Version)</PackageReleaseNotes>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="icon.png" Pack="true" PackagePath="\" />
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
 
   <!-- On GitHub Actions the build writes /_/ for the source paths in DLL and PDB, so the package
        names no path of the runner. Local builds keep the real paths, which the debugger needs. -->
@@ -19,7 +31,11 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" VersionOverride="[10.0.14, 11.0.0)" />
+    <!-- PrivateAssets="none" passes this package's build file on to projects that reference
+         Enumbrella. Without the file, a project fails with CS9137 if the XML comment generator
+         intercepts its AddOpenApi call. -->
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" VersionOverride="10.0.14"
+                      PrivateAssets="none" />
   </ItemGroup>
 
   <ItemGroup>
